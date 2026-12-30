@@ -37,7 +37,7 @@ The editor uses a full-bleed 3D view with a bottom catalogue, a centred tool pil
 8. **Page Up / Page Down** or the wall-view button cycles walls up, cutaway, and walls down.
 9. Paint, eyedropper (**E**), platforms, floor levels, undo/redo, and the sledgehammer sit on the top pill.
 10. The floating card holds lived-in, High/Low detail, style, material, floor pattern, door swing, and hinge.
-11. **Export .world** — enter an origin (for example your world’s respawn). Each room and item is its own group.
+11. **Export .world** — **Merge into my world** is the main path: load your existing `.world` and the build is appended, keeping that file’s respawn, ambient and weather. The dialog shows the exported bounds and centre. A standalone download writes the villa header (`respawn.r` as a scalar, `oceanlevel` 0.0) and places the respawn just in front of the build. **Download test cube** writes one 1 m box at the chosen origin.
 12. **Import** — load an existing `.world` as grey reference boxes.
 
 **Ctrl+Z / Ctrl+Y** undo and redo. **Delete** removes the selection. Add `?demo=living` to open the furnished preset.

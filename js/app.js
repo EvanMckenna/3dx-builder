@@ -13,7 +13,7 @@ import {
   FLOOR_T,
 } from "./generate.js";
 import { rectFromDrag, snap, snapPoint, closestOnSegment, dist, pointInPoly, ensureCCW, polyBounds } from "./geom.js";
-import { buildPickables, exportWorld, downloadWorld, parseWorld, sceneObjectCount } from "./world.js";
+import { buildPickables, exportWorld, downloadWorld, parseWorld, parseWorldFile, mergeIntoWorld, testCubeWorld, exportSummary, sceneObjectCount } from "./world.js";
 import { dirFromYaw, clamp } from "./transform.js";
 import { MAT } from "./materials.js";
 
@@ -1277,11 +1277,43 @@ document.getElementById("accent-color").addEventListener("input", (ev) => {
   document.documentElement.style.setProperty("--accent", ev.target.value);
   viewport.setAccent(accentNumber());
 });
-document.getElementById("btn-export").addEventListener("click", () => document.getElementById("export-dialog").showModal());
-document.getElementById("export-form").addEventListener("submit", (ev) => {
-  if (ev.submitter?.value !== "ok") return;
-  const fd = new FormData(ev.target);
-  downloadWorld(exportWorld(state, [Number(fd.get("x") || 0), Number(fd.get("y") || 0), Number(fd.get("z") || 0)]));
+function exportOrigin() {
+  const form = document.getElementById("export-form");
+  const fd = new FormData(form);
+  return [Number(fd.get("x") || 0), Number(fd.get("y") || 0), Number(fd.get("z") || 0)];
+}
+function refreshExportBounds() {
+  const { bounds, respawn, objects } = exportSummary(state, exportOrigin());
+  const fmt = (v) => v.map((n) => n.toFixed(2)).join(", ");
+  document.getElementById("export-bounds").textContent =
+    `${objects} objects. Centre ${fmt(bounds.center)}. Size ${fmt(bounds.size)} m. Standalone respawn ${fmt(respawn.p)}, facing the build.`;
+}
+document.getElementById("btn-export").addEventListener("click", () => {
+  refreshExportBounds();
+  document.getElementById("export-dialog").showModal();
+});
+document.getElementById("export-form").addEventListener("input", refreshExportBounds);
+document.getElementById("btn-export-standalone").addEventListener("click", () => {
+  downloadWorld(exportWorld(state, exportOrigin()), "roomwright-standalone.world");
+});
+document.getElementById("btn-test-cube").addEventListener("click", () => {
+  downloadWorld(testCubeWorld(exportOrigin()), "roomwright-test-cube.world");
+});
+document.getElementById("btn-merge-world").addEventListener("click", () => {
+  document.getElementById("merge-file").click();
+});
+document.getElementById("merge-file").addEventListener("change", async (ev) => {
+  const file = ev.target.files?.[0];
+  ev.target.value = "";
+  if (!file) return;
+  try {
+    const base = parseWorldFile(await file.text());
+    downloadWorld(mergeIntoWorld(base, state, exportOrigin()), "roomwright-merged.world");
+    document.getElementById("export-dialog").close();
+    statusEl.textContent = "Merged the build into your world. Respawn, ambient and weather were kept.";
+  } catch (err) {
+    statusEl.textContent = err.message;
+  }
 });
 document.getElementById("btn-import").addEventListener("click", () => document.getElementById("import-file").click());
 document.getElementById("import-file").addEventListener("change", async (ev) => {

@@ -451,7 +451,7 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 20px;
-  width: min(420px, calc(100% - 32px));
+  width: min(520px, calc(100% - 32px));
   background: var(--frost-solid);
   box-shadow: var(--shadow);
 }
@@ -460,7 +460,9 @@ dialog h3 { margin: 0 0 8px; }
 .xyz { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 14px 0; }
 .xyz label { font-size: 12px; font-weight: 750; }
 .xyz input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.export-bounds { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.export-actions .primary, .export-actions .ghost { height: 36px; }
 
 @media (max-width: 1100px) {
   .info-panel { width: 196px; }
