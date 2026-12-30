@@ -58,6 +58,13 @@ export function exportWorld(state, origin) {
     weather: "Sunny",
     valuetype: "float",
     objects: groups,
+    roomwright: {
+      version: 3,
+      rooms: state.rooms,
+      items: state.items,
+      platforms: state.platforms || [],
+      levelHeights: state.levelHeights || { 0: 2.8 },
+    },
   };
 }
 
@@ -76,7 +83,7 @@ export function parseWorld(text) {
   if (!data || !Array.isArray(data.objects)) {
     throw new Error("This file is not a 3DXChat .world (missing objects array).");
   }
-  return flattenObjects(data.objects);
+  return { objects: flattenObjects(data.objects), roomwright: data.roomwright || null };
 }
 
 export function sceneObjectCount(state) {

@@ -347,7 +347,7 @@ button { cursor: pointer; }
 .float-card {
   width: 248px;
   padding: 10px 12px 12px;
-  max-height: min(320px, calc(100% - var(--bar) - 108px));
+  max-height: min(420px, calc(100% - var(--bar) - 108px));
   overflow: auto;
   z-index: 8;
 }
@@ -406,6 +406,7 @@ button { cursor: pointer; }
 }
 .seg button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; margin: 8px 0; }
+.float-card .ghost { width: 100%; justify-content: center; margin-top: 8px; }
 .danger {
   width: 100%;
   margin-top: 10px;

@@ -110,6 +110,10 @@ export function createViewport(canvas, handlers = {}) {
   let lastCam = "";
   let accentHex = 0x1f7a74;
   let handleHex = 0xf08ab4;
+  let animateAcc = false;
+  let focus = null;
+  let dimAmount = 0;
+  let dimTarget = 0;
 
   function resize() {
     const w = canvas.clientWidth;
@@ -174,7 +178,7 @@ export function createViewport(canvas, handlers = {}) {
         opacity: 0.7,
       });
     }
-    if (obj.n === "sofa_ph") {
+    if (obj.n === "sofa_ph" || obj.n === "chair_ph" || obj.n === "bed_ph") {
       return new THREE.MeshStandardMaterial({
         color: 0x3d8f6e,
         roughness: 0.55,
@@ -182,8 +186,22 @@ export function createViewport(canvas, handlers = {}) {
         opacity: 0.28,
       });
     }
-    const hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift);
-    const glass = obj.m === "GlassClear";
+    if (obj.n && obj.n.startsWith("Light")) {
+      return new THREE.MeshStandardMaterial({
+        color: 0xffe2a8,
+        emissive: 0xffc978,
+        emissiveIntensity: 1.6,
+        roughness: 0.3,
+      });
+    }
+    let hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift);
+    if (obj.c && obj.c.length === 3) {
+      const r = Math.round(((hex >> 16) & 255) * obj.c[0]);
+      const g = Math.round(((hex >> 8) & 255) * obj.c[1]);
+      const b = Math.round((hex & 255) * obj.c[2]);
+      hex = (r << 16) | (g << 8) | b;
+    }
+    const glass = obj.m === "GlassClear" || obj.m === "GlassRefrThin";
     const glow = obj.m === "Illum FLAT";
     const wood = obj.m && /Wood|wood/.test(obj.m);
     const fabric = obj.m && /Fabric|Blanket|Leather/.test(obj.m);
@@ -216,7 +234,11 @@ export function createViewport(canvas, handlers = {}) {
     mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
     mesh.castShadow = obj.n !== "sofa_ph";
     mesh.receiveShadow = true;
-    mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall };
+    mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
+    if (obj._acc && animateAcc) {
+      mesh.position.y += 0.08;
+      mesh.userData.drop = { from: mesh.position.y, to: mesh.position.y - 0.08, t0: performance.now() };
+    }
     content.add(mesh);
     if (!grey) pickables.push(mesh);
   }
@@ -318,6 +340,26 @@ export function createViewport(canvas, handlers = {}) {
       for (const obj of group.objects) addObjectMesh(obj, { kind: group.kind, id: group.id }, group.grey, i++);
     }
     drawSelection(selection);
+    applyDim();
+  }
+
+  function applyDim() {
+    const focusId = dimTarget > 0.01 && focus ? focus.id : null;
+    content.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.material || !mesh.userData.owner) return;
+      const on = !focusId || mesh.userData.owner.id === focusId;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat.userData.baseOpacity == null) mat.userData.baseOpacity = mat.opacity;
+        mat.transparent = mat.transparent || dimAmount > 0.02;
+        mat.opacity = on ? mat.userData.baseOpacity : mat.userData.baseOpacity * (1 - dimAmount * 0.72);
+        mat.color && mat.userData.baseColor == null && (mat.userData.baseColor = mat.color.clone());
+        if (mat.userData.baseColor) {
+          mat.color.copy(mat.userData.baseColor);
+          if (!on) mat.color.multiplyScalar(1 - dimAmount * 0.45);
+        }
+      }
+    });
   }
 
   function setPreview(points, closed) {
@@ -343,6 +385,21 @@ export function createViewport(canvas, handlers = {}) {
   }
 
   function tick() {
+    const now = performance.now();
+    content.traverse((mesh) => {
+      const drop = mesh.userData?.drop;
+      if (!drop) return;
+      const u = Math.min(1, (now - drop.t0) / 280);
+      const e = 1 - Math.pow(1 - u, 3);
+      mesh.position.y = drop.from + (drop.to - drop.from) * e;
+      if (u >= 1) delete mesh.userData.drop;
+    });
+    if (focus) {
+      camera.position.lerp(focus.pos, 0.12);
+      controls.target.lerp(focus.target, 0.14);
+    }
+    dimAmount += (dimTarget - dimAmount) * 0.08;
+    if (Math.abs(dimTarget - dimAmount) > 0.002 || dimAmount > 0.01) applyDim();
     controls.update();
     composer.render();
     const key = `${camera.position.x.toFixed(2)},${camera.position.z.toFixed(2)},${camera.position.y.toFixed(2)}`;
@@ -402,8 +459,34 @@ export function createViewport(canvas, handlers = {}) {
       camera.position.copy(controls.target).add(offset);
     },
     resetView() {
+      focus = null;
+      dimTarget = 0;
       camera.position.set(7.4, 6.2, 8.6);
       controls.target.set(0, 0.7, 0);
+    },
+    focusItem(item, span = 1.6) {
+      if (!item) {
+        focus = null;
+        dimTarget = 0;
+        return;
+      }
+      const target = new THREE.Vector3(item.x, 0.45 + (item.elev || 0) + (item.baseY || 0), item.z);
+      const dist = Math.max(2.8, span * 2.15);
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      if (dir.lengthSq() < 0.01) dir.set(0.6, 0.55, 0.7).normalize();
+      focus = {
+        id: item.id,
+        target,
+        pos: target.clone().add(dir.multiplyScalar(dist)),
+      };
+      dimTarget = 0.55;
+    },
+    clearFocus() {
+      focus = null;
+      dimTarget = 0;
+    },
+    setAnimateAccessories(on) {
+      animateAcc = !!on;
     },
   };
 }

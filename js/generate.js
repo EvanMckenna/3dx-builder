@@ -1,5 +1,6 @@
 import { MAT, BOOK_MATS } from "./materials.js";
 import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
+import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
 import {
   placeBoxLike,
   placeProp,
@@ -265,7 +266,7 @@ function generateDoor(out, wall, op, pts) {
   addLocal(out, origin, wall.yaw, "Box", [op.width / 2 - jamb / 2, 0, op.height / 2], [jamb, WALL_T + 0.01, op.height], MAT.walnut);
   addLocal(out, origin, wall.yaw, "Box", [0, 0, op.height - jamb / 2], [op.width, WALL_T + 0.01, jamb], MAT.walnut);
 
-  const double = op.width >= 1.3;
+  const double = op.width >= 1.3 || (op.style === "glass" && op.width >= 1.25);
   const leaves = double ? 2 : 1;
   const leafW = (op.width - jamb * 2 - 0.01) / leaves;
   const thick = 0.04;
@@ -612,6 +613,10 @@ export function generateRug(item) {
 }
 
 export function generateItem(item) {
+  if (HERO_TYPES.has(item.type) || item.type === "sofa") {
+    const hero = generateHeroItem(item.type === "sofa" ? { ...item, type: "linensofa" } : item);
+    if (hero) return hero;
+  }
   if (V4_TYPES.has(item.type)) return generateV4Item(item) || [];
   if (item.type === "sofa") return generateSofa(item);
   if (item.type === "coffee") return generateCoffeeTable(item);
@@ -620,6 +625,8 @@ export function generateItem(item) {
 }
 
 export function itemFootprint(item) {
+  const hero = heroFootprint(item.type === "sofa" ? { ...item, type: "linensofa" } : item);
+  if (hero) return hero;
   const v4 = v4Footprint(item);
   if (v4) return v4;
   if (item.type === "bookshelf") {
@@ -639,10 +646,11 @@ export function defaultItem(type, x, z) {
     x,
     z,
     yaw: 0,
-    livedIn: type === "rug" ? 0 : 3,
+    livedIn: type === "rug" || type === "jutrug" ? 0 : 0,
     detail: "high",
+    seed: (Math.random() * 1e9) >>> 0,
   };
-  Object.assign(base, v4Defaults(type));
+  Object.assign(base, v4Defaults(type), heroDefaults(type));
   if (type === "bookshelf") base.width = 1.24;
   if (type === "sofa") base.width = 1.9;
   if (type === "coffee") base.width = 1.15;

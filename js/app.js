@@ -25,7 +25,6 @@ const CATALOGUE = [
   { type: "octagon", cat: "build", part: "walls", sub: "preset", name: "Octagon", blurb: "Drop, then reshape" },
   { type: "triangle", cat: "build", part: "walls", sub: "preset", name: "Triangle", blurb: "Drop, then reshape" },
   { type: "halfwall", cat: "build", part: "walls", sub: "preset", name: "Half walls", blurb: "Low wall room" },
-  { type: "living", cat: "live", part: "walls", sub: "preset", name: "Living set", blurb: "Furnished preset" },
   { type: "paint-floor", cat: "build", part: "floors", sub: "paint", name: "Floor paint", blurb: "Click a floor" },
   { type: "tiles", cat: "build", part: "floors", sub: "paint", name: "Tiles", blurb: "Square tile floor" },
   { type: "planks", cat: "build", part: "floors", sub: "paint", name: "Planks", blurb: "Wood plank floor" },
@@ -41,21 +40,45 @@ const CATALOGUE = [
   { type: "skirting", cat: "build", part: "trim", sub: "edge", name: "Skirting", blurb: "Toggle base trim" },
   { type: "trim-cornice", cat: "build", part: "trim", sub: "edge", name: "Cornice", blurb: "Toggle top trim" },
   { type: "foundation-trim", cat: "build", part: "foundation", sub: "base", name: "Foundation", blurb: "Lot platform" },
-  { type: "sofa", cat: "live", part: "living", sub: "seat", name: "Sofa", blurb: "Roll-arm, sit trigger", rooms: ["living"] },
-  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "L sofa", blurb: "Channel tufted", rooms: ["living"] },
+  { type: "door-glass", cat: "build", part: "openings", sub: "cut", name: "Glass door", blurb: "Widens to a double" },
+  { type: "roof-double", cat: "build", part: "roof", sub: "height", name: "Double height", blurb: "6.8 m walls" },
+  { type: "mezzanine", cat: "build", part: "stairs", sub: "level", name: "Curved mezzanine", blurb: "Glass rail, LED underside" },
+  { type: "stair", cat: "build", part: "stairs", sub: "level", name: "Floating stair", blurb: "Rise, run, glass rail" },
+  { type: "cove", cat: "build", part: "roof", sub: "trim", name: "LED cove", blurb: "Fits the room, downlights" },
+  { type: "featurewall", cat: "build", part: "walls", sub: "draw", name: "Feature wall", blurb: "Marble, brass reveals" },
+  { type: "partition", cat: "build", part: "walls", sub: "draw", name: "Fluted glass", blurb: "Ribbed partition" },
+  { type: "firewall", cat: "build", part: "walls", sub: "draw", name: "TV / fire wall", blurb: "Marble and hearth" },
+  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "Channel L sofa", blurb: "Mauve, modular", rooms: ["living"] },
   { type: "linensofa", cat: "live", part: "living", sub: "seat", name: "Linen sofa", blurb: "Roll-arm + ottoman", rooms: ["living"] },
+  { type: "atriumsofa", cat: "live", part: "living", sub: "seat", name: "Atrium sofa", blurb: "Low, deep, modular", rooms: ["living"] },
+  { type: "armchair", cat: "live", part: "living", sub: "seat", name: "Bouclé chair", blurb: "Swivel lounge", rooms: ["living"] },
   { type: "curvedsofa", cat: "live", part: "living", sub: "seat", name: "Curved sofa", blurb: "Leather arc", rooms: ["living"] },
-  { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Lived-in clutter", rooms: ["living", "kitchen", "decor"] },
-  { type: "marble", cat: "live", part: "living", sub: "table", name: "Marble table", blurb: "Brass base", rooms: ["living", "kitchen"] },
-  { type: "rug", cat: "live", part: "living", sub: "soft", name: "Rug", blurb: "Border and field", rooms: ["living", "bedroom", "bathroom", "decor"] },
-  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "High/low detail", rooms: ["living", "kitchen", "bedroom"] },
-  { type: "tvwall", cat: "live", part: "living", sub: "store", name: "TV wall", blurb: "Slats and alcoves", rooms: ["living"] },
-  { type: "cabinet", cat: "live", part: "kitchen", sub: "store", name: "Cabinet", blurb: "Glass bays", rooms: ["living", "kitchen"] },
-  { type: "living", cat: "live", part: "living", sub: "preset", name: "Living set", blurb: "Furnished preset", rooms: ["living"] },
-  { type: "mezzanine", cat: "live", part: "architecture", sub: "span", name: "Mezzanine", blurb: "Curved slab + glass", rooms: ["architecture"] },
-  { type: "stair", cat: "live", part: "architecture", sub: "span", name: "Stone stair", blurb: "Height sets treads", rooms: ["architecture"] },
+  { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Marble, brass base", rooms: ["living", "decor"] },
+  { type: "sidetable", cat: "live", part: "living", sub: "table", name: "Side table", blurb: "Brass drum", rooms: ["living", "bedroom"] },
+  { type: "rug", cat: "live", part: "living", sub: "soft", name: "Wool rug", blurb: "Border and field", rooms: ["living", "bedroom", "decor"] },
+  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "Bays follow width", rooms: ["living", "bedroom"] },
+  { type: "tvwall", cat: "live", part: "living", sub: "store", name: "Slat TV wall", blurb: "Fire and alcoves", rooms: ["living"] },
+  { type: "cabinet", cat: "live", part: "living", sub: "store", name: "Glass cabinet", blurb: "Bays follow width", rooms: ["living", "kitchen"] },
+  { type: "island", cat: "live", part: "kitchen", sub: "table", name: "Kitchen island", blurb: "Waterfall marble", rooms: ["kitchen"] },
+  { type: "kitchenrun", cat: "live", part: "kitchen", sub: "store", name: "Kitchen run", blurb: "Cabinets follow width", rooms: ["kitchen"] },
+  { type: "stool", cat: "live", part: "kitchen", sub: "table", name: "Counter stool", blurb: "Brass frame", rooms: ["kitchen"] },
+  { type: "dining", cat: "live", part: "kitchen", sub: "table", name: "Dining table", blurb: "Chairs follow length", rooms: ["kitchen"] },
+  { type: "sideboard", cat: "live", part: "kitchen", sub: "store", name: "Sideboard", blurb: "Walnut, styled top", rooms: ["kitchen", "living"] },
+  { type: "bed", cat: "live", part: "bedroom", sub: "soft", name: "King bed", blurb: "Channel headboard", rooms: ["bedroom"] },
+  { type: "nightstand", cat: "live", part: "bedroom", sub: "store", name: "Nightstand", blurb: "Lamp and LightP", rooms: ["bedroom"] },
+  { type: "bench", cat: "live", part: "bedroom", sub: "soft", name: "End bench", blurb: "Sit trigger", rooms: ["bedroom"] },
+  { type: "panelwall", cat: "live", part: "bedroom", sub: "store", name: "Panel wall", blurb: "Sconces", rooms: ["bedroom"] },
+  { type: "jutrug", cat: "live", part: "bedroom", sub: "soft", name: "Jute rug", blurb: "Woven field", rooms: ["bedroom", "living"] },
+  { type: "olive", cat: "live", part: "decor", sub: "table", name: "Olive tree", blurb: "Full indoor tree", rooms: ["decor", "living"] },
+  { type: "fiddle", cat: "live", part: "decor", sub: "table", name: "Fiddle leaf", blurb: "Planter", rooms: ["decor"] },
+  { type: "art", cat: "live", part: "decor", sub: "table", name: "Framed art", blurb: "Plain board", rooms: ["decor"] },
+  { type: "mirror", cat: "live", part: "decor", sub: "table", name: "Arch mirror", blurb: "Brass frame", rooms: ["decor", "bedroom"] },
+  { type: "arclamp", cat: "live", part: "lighting", sub: "cove", name: "Arc lamp", blurb: "LightP dome", rooms: ["lighting", "living"] },
+  { type: "globelamp", cat: "live", part: "lighting", sub: "cove", name: "Globe lamp", blurb: "Floor glow", rooms: ["lighting"] },
+  { type: "tablelamp", cat: "live", part: "lighting", sub: "cove", name: "Table lamp", blurb: "Linen drum", rooms: ["lighting", "bedroom"] },
+  { type: "sconce", cat: "live", part: "lighting", sub: "cove", name: "Sconce", blurb: "Wall LightP", rooms: ["lighting"] },
+  { type: "pendant", cat: "live", part: "lighting", sub: "cove", name: "Dome pendant", blurb: "Ceiling drop", rooms: ["lighting", "kitchen"] },
   { type: "steps", cat: "live", part: "architecture", sub: "span", name: "Platform steps", blurb: "Width, depth, steps", rooms: ["architecture"] },
-  { type: "tray", cat: "live", part: "lighting", sub: "cove", name: "Tray ceiling", blurb: "Fits selected room", rooms: ["lighting"] },
 ];
 
 const HOUSE_LABELS = {
@@ -78,7 +101,7 @@ const HOUSE_LABELS = {
 const SUBCATS = {
   walls: [
     { id: "draw", icon: "pen-line", tip: "Draw" },
-    { id: "preset", icon: "shapes", tip: "Presets" },
+    { id: "preset", icon: "shapes", tip: "Room shapes" },
   ],
   floors: [{ id: "paint", icon: "paintbrush", tip: "Floors" }],
   roof: [
@@ -272,6 +295,7 @@ function setTool(tool, placing = null) {
     room: "Drag a rectangle. Hold Shift to force a square.",
     poly: "Click corners, then double-click to close.",
     door: "Click a wall to cut a door.",
+    "door-glass": "Click a wall to cut a glass door. Widen past 1.25 m for a double.",
     window: "Click a wall to cut a window.",
     paint: "Click a wall or floor. Alt paints the whole wall run, Shift paints the room.",
     platform: "Drag a raised platform. Hold Alt for a sunken area.",
@@ -315,6 +339,7 @@ function refresh() {
   lotEl.textContent = lotLabel();
   renderProps();
   positionOverlays();
+  saveProject();
 }
 
 function queueRefresh() {
@@ -340,12 +365,12 @@ function renderThumb(type) {
   if (["lsofa", "linensofa", "curvedsofa", "marble", "tvwall", "cabinet", "mezzanine", "stair", "steps", "tray", "bookshelf"].includes(type)) {
     return renderItemThumbnail(generateItem(defaultItem(type, 0, 0)));
   }
-  if (["square", "l", "octagon", "triangle", "halfwall", "door", "window", "wall", "room"].includes(type)) {
+  if (["square", "l", "octagon", "triangle", "halfwall", "door", "door-glass", "window", "wall", "room"].includes(type)) {
     const kind = type === "l" || type === "octagon" ? type : "square";
     const pts = type === "triangle" ? trianglePoints(0, 0) : presetPoints(kind, 0, 0);
     const room = defaultRoomPoly(pts);
     if (type === "halfwall") room.height = 1.35;
-    if (type === "door") room.openings.push({ id: "d", kind: "door", wallIndex: 0, t: 0.5, width: 0.95, height: 2.1, sill: 0, style: "panel", hinge: "left", open: 40 });
+    if (type === "door" || type === "door-glass") room.openings.push({ id: "d", kind: "door", wallIndex: 0, t: 0.5, width: type === "door-glass" ? 1.4 : 0.95, height: 2.1, sill: 0, style: type === "door-glass" ? "glass" : "panel", hinge: "left", open: 40 });
     if (type === "window") room.openings.push({ id: "w", kind: "window", wallIndex: 0, t: 0.5, width: 1.2, height: 1.25, sill: 0.9 });
     const objects = buildPickables({ rooms: [room], items: [], platforms: [], imported: [], level: 0 })[0].objects;
     const focus = type === "door" || type === "window" ? objects.filter((o) => o._role === "opening" || o._role === "wall") : objects.filter((o) => o._role !== "floor");
@@ -419,7 +444,7 @@ function applyHousePart(part) {
 }
 
 function activateEntry(entry) {
-  if (entry.type === "door" || entry.type === "window") setTool(entry.type);
+  if (entry.type === "door" || entry.type === "window" || entry.type === "door-glass") setTool(entry.type === "door-glass" ? "door-glass" : entry.type);
   else if (entry.type === "wall") setTool("poly");
   else if (entry.type === "room") {
     state.halfWalls = false;
@@ -452,6 +477,7 @@ function applyRoomFinish(kind) {
   if (kind === "roof-short") room.height = 2.4;
   if (kind === "roof-mid") room.height = 2.8;
   if (kind === "roof-tall") room.height = 3.5;
+  if (kind === "roof-double") room.height = 6.8;
   if (kind === "roof-short" || kind === "roof-mid" || kind === "roof-tall") state.levelHeights[state.level] = room.height;
   if (kind === "cornice" || kind === "trim-cornice") room.cornice = room.cornice === false;
   if (kind === "skirting") room.skirting = room.skirting === false;
@@ -611,7 +637,24 @@ function renderProps() {
   if (item) {
     const names = {
       coffee: "Coffee table",
-      lsofa: "L sofa",
+      lsofa: "Channel L sofa",
+      atriumsofa: "Atrium sofa",
+      armchair: "Bouclé chair",
+      sidetable: "Side table",
+      island: "Kitchen island",
+      kitchenrun: "Kitchen run",
+      dining: "Dining table",
+      sideboard: "Sideboard",
+      bed: "King bed",
+      nightstand: "Nightstand",
+      bench: "End bench",
+      panelwall: "Panel wall",
+      cove: "LED cove",
+      featurewall: "Feature wall",
+      partition: "Fluted glass",
+      firewall: "TV / fire wall",
+      olive: "Olive tree",
+      globelamp: "Globe lamp",
       linensofa: "Linen sofa",
       curvedsofa: "Curved sofa",
       marble: "Marble table",
@@ -625,12 +668,30 @@ function renderProps() {
     };
     const name = names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
     cardTitle.textContent = name;
-    if (item.type !== "rug") {
+    if (item.type !== "rug" && item.type !== "jutrug") {
+      const before = sceneObjectCount(state);
       propsBody.appendChild(fieldRange("Lived-in", item.livedIn ?? 0, 0, 5, 1, (v, commit) => {
         if (commit) pushHistory();
         item.livedIn = v;
+        viewport.setAnimateAccessories(true);
         refresh();
+        viewport.setAnimateAccessories(false);
+        const after = sceneObjectCount(state);
+        const delta = after - before;
+        statusEl.textContent = `${after} objects (${delta >= 0 ? "+" : ""}${delta})`;
       }));
+      const reroll = document.createElement("button");
+      reroll.type = "button";
+      reroll.className = "ghost";
+      reroll.textContent = "Reroll styling";
+      reroll.addEventListener("click", () => {
+        pushHistory();
+        item.seed = ((item.seed || 1) + 17) >>> 0;
+        viewport.setAnimateAccessories(true);
+        refresh();
+        viewport.setAnimateAccessories(false);
+      });
+      propsBody.appendChild(reroll);
       propsBody.appendChild(label("Detail"));
       propsBody.appendChild(seg([{ id: "high", label: "High" }, { id: "low", label: "Low" }], item.detail || "high", (id) => { pushHistory(); item.detail = id; refresh(); }));
     }
@@ -643,6 +704,20 @@ function renderProps() {
         item.style = id;
         if (id === "sharp") item.detail = "low";
         if (id === "soft") item.detail = "high";
+        refresh();
+      },
+    ));
+    propsBody.appendChild(label("Tint"));
+    propsBody.appendChild(seg(
+      [
+        { id: "1,1,1", label: "Natural" },
+        { id: "0.86,0.8,0.74", label: "Warm" },
+        { id: "0.78,0.84,0.8", label: "Sage" },
+      ],
+      (item.tint || [1, 1, 1]).join(","),
+      (id) => {
+        pushHistory();
+        item.tint = id.split(",").map(Number);
         refresh();
       },
     ));
@@ -687,10 +762,56 @@ function renderProps() {
         item.steps = v;
         refresh();
       }));
-    } else if (item.type !== "mezzanine" && item.type !== "tray") {
-      propsBody.appendChild(fieldRange("Width (m)", Number((item.width || fp.w).toFixed(2)), item.type === "sofa" ? 1.35 : 0.7, item.type === "tvwall" ? 6.2 : item.type === "lsofa" ? 4.6 : 3.6, 0.05, (v, commit) => {
+    } else {
+      propsBody.appendChild(fieldRange("Width (m)", Number((item.width || fp.w).toFixed(2)), 0.4, item.type === "mezzanine" || item.type === "cove" ? 10 : 6.4, 0.05, (v, commit) => {
         if (commit) pushHistory();
         item.width = v;
+        refresh();
+      }));
+      if (item.depth != null || ["bed", "dining", "island", "mezzanine", "cove", "stair", "rug"].includes(item.type)) {
+        propsBody.appendChild(fieldRange("Depth (m)", Number((item.depth || fp.d).toFixed(2)), 0.3, 8, 0.05, (v, commit) => {
+          if (commit) pushHistory();
+          item.depth = v;
+          refresh();
+        }));
+      }
+    }
+    if (item.type === "mezzanine") {
+      propsBody.appendChild(fieldRange("Curve radius (m)", item.radius || 1.25, 0.6, 2.4, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.radius = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Slab height (m)", item.height || 2.75, 2.2, 4.2, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.height = v;
+        refresh();
+      }));
+    }
+    if (item.type === "stair") {
+      propsBody.appendChild(fieldRange("Rise (m)", item.height || 2.75, 1.2, 4.2, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.height = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Run (m)", item.run || 0.3, 0.24, 0.36, 0.01, (v, commit) => {
+        if (commit) pushHistory();
+        item.run = v;
+        refresh();
+      }));
+    }
+    if (["featurewall", "partition", "firewall", "bed", "tvwall", "panelwall"].includes(item.type)) {
+      propsBody.appendChild(fieldRange("Piece height (m)", item.height || 2.5, 1.1, 3.4, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.height = v;
+        refresh();
+      }));
+    }
+    if (item.type === "featurewall") {
+      propsBody.appendChild(label("Stone"));
+      propsBody.appendChild(seg([{ id: "MarbleGreen", label: "Green marble" }, { id: "Marble", label: "White marble" }], item.material || "MarbleGreen", (id) => {
+        pushHistory();
+        item.material = id;
         refresh();
       }));
     }
@@ -789,7 +910,7 @@ function positionOverlays() {
     itemWidget.hidden = false;
     itemWidget.style.left = `${Math.round(p.x - 58)}px`;
     itemWidget.style.top = `${Math.round(Math.max(86, p.y - 46))}px`;
-    placeCard(p.x + 28, p.y - 20);
+    placeCard(p.x + 86, p.y - 36);
   } else if (room) {
     const pts = roomPoints(room);
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -829,6 +950,8 @@ function findWallHit(x, z) {
 }
 
 function placeOpening(kind, x, z) {
+  const glass = kind === "door-glass";
+  if (glass) kind = "door";
   const hit = findWallHit(x, z);
   if (!hit) {
     statusEl.textContent = "Click closer to a wall.";
@@ -849,7 +972,7 @@ function placeOpening(kind, x, z) {
     width,
     height: kind === "door" ? 2.1 : 1.25,
     sill: kind === "window" ? 0.9 : 0,
-    style: "panel",
+    style: glass ? "glass" : "panel",
     hinge: "left",
     open: 40,
   };
@@ -910,8 +1033,9 @@ function placeCatalogue(type, x, z) {
       : defaultItem(type, x, z);
     item.level = state.level;
     item.baseY = levelY();
-    if (type === "tray") fitTrayToRoom(item, x, z);
+    if (type === "tray" || type === "cove") fitTrayToRoom(item, x, z);
     else snapItemToWall(item);
+    if (type === "featurewall" || type === "partition" || type === "firewall" || type === "tvwall" || type === "panelwall") snapItemToWall(item);
     state.items.push(item);
     state.selection = { kind: "item", id: item.id };
   }
@@ -982,7 +1106,7 @@ function onPointerDown(ev) {
     viewport.setPreview(polyPts, false);
     return;
   }
-  if ((state.tool === "door" || state.tool === "window") && ground) {
+  if ((state.tool === "door" || state.tool === "door-glass" || state.tool === "window") && ground) {
     placeOpening(state.tool, ground[0], ground[1]);
     return;
   }
@@ -1028,6 +1152,7 @@ function onPointerDown(ev) {
       const item = state.items.find((i) => i.id === owner.id);
       state.selection = { kind: "item", id: owner.id };
       viewport.setOrbitEnabled(false);
+      viewport.focusItem(item, Math.max(itemFootprint(item).w, itemFootprint(item).d, 1.2));
       pushHistory();
       drag = { type: ev.shiftKey ? "height" : "move", item, ox: item.x, oz: item.z, oy: item.elev || 0, start: ground, sy: ev.clientY };
       refresh();
@@ -1106,7 +1231,8 @@ function onPointerMove(ev) {
   if (drag.type === "widen" && drag.item) {
     const dir = dirFromYaw(drag.item.yaw || 0);
     const along = (ground[0] - drag.item.x) * dir[0] + (ground[1] - drag.item.z) * dir[1];
-    drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, drag.item.type === "bookshelf" ? 4.8 : 3.6) * 20) / 20;
+    const maxW = ["lsofa", "atriumsofa", "linensofa", "dining", "island", "kitchenrun", "tvwall", "mezzanine"].includes(drag.item.type) ? 6.4 : 4.8;
+    drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, maxW) * 20) / 20;
     refresh();
   }
   if (drag.type === "wall" && drag.start) {
@@ -1289,7 +1415,16 @@ document.getElementById("import-file").addEventListener("change", async (ev) => 
   if (!file) return;
   try {
     pushHistory();
-    state.imported = parseWorld(await file.text());
+    const parsed = parseWorld(await file.text());
+    if (parsed.roomwright?.items) {
+      state.rooms = parsed.roomwright.rooms || [];
+      state.items = parsed.roomwright.items || [];
+      state.platforms = parsed.roomwright.platforms || [];
+      state.levelHeights = parsed.roomwright.levelHeights || state.levelHeights;
+      state.imported = [];
+    } else {
+      state.imported = parsed.objects;
+    }
     refresh();
   } catch (err) {
     statusEl.textContent = err.message;
@@ -1335,6 +1470,7 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.key === "Escape") {
     setTool("select");
     state.selection = null;
+    viewport.clearFocus();
     itemWidget.hidden = true;
     floatCard.hidden = true;
     refresh();
@@ -1361,10 +1497,54 @@ window.__rw = {
     state.wallMode = mode;
     refresh();
   },
+  checkGaps() {
+    return runDevCheck();
+  },
 };
+
+const STORE = "roomwright-v03";
+function saveProject() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({
+      rooms: state.rooms,
+      items: state.items,
+      platforms: state.platforms,
+      levelHeights: state.levelHeights,
+    }));
+  } catch { /* private mode */ }
+}
+function loadProject() {
+  try {
+    const raw = localStorage.getItem(STORE);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.rooms) state.rooms = data.rooms;
+    if (data.items) state.items = data.items;
+    if (data.platforms) state.platforms = data.platforms;
+    if (data.levelHeights) state.levelHeights = data.levelHeights;
+  } catch { /* ignore bad cache */ }
+}
+
+async function runDevCheck() {
+  const { checkPiece, summarize } = await import("./check_gaps.js");
+  const { defaultItem, generateItem } = await import("./generate.js");
+  const types = ["coffee", "lsofa", "atriumsofa", "dining", "island", "tvwall", "bed", "mezzanine", "stair", "cove", "featurewall", "partition", "firewall"];
+  const fails = [];
+  for (const type of types) {
+    for (const lived of [0, 5]) {
+      const item = { ...defaultItem(type, 0, 0), livedIn: lived, seed: 7 };
+      const sum = summarize(checkPiece(generateItem(item)));
+      if (!sum.ok) fails.push(`${type} L${lived} f${sum.floaters} t${sum.thin} n${sum.near}`);
+    }
+  }
+  statusEl.textContent = fails.length ? `Gap check: ${fails.join("; ")}` : "Gap check: all sampled items pass";
+  return fails;
+}
 
 applyHousePart("walls");
 setTool("select");
+loadProject();
 refresh();
 if (window.lucide) window.lucide.createIcons();
 if (new URLSearchParams(location.search).get("demo") === "living") window.__rw.loadLiving();
+if (new URLSearchParams(location.search).get("dev") === "1") runDevCheck();
