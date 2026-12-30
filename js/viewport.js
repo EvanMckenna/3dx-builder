@@ -7,6 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { poseFromObject, dirFromYaw, applyEuler } from "./transform.js";
 import { viewColor, shade } from "./materials.js";
 import { itemFootprint, roomWalls, roomPoints, outwardNormal } from "./generate.js";
+import { plantStandIn } from "./plants.js";
 import { ensureCCW } from "./geom.js";
 
 const GREY = 0x9aa3a0;
@@ -124,15 +125,24 @@ export function createViewport(canvas, handlers = {}) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
+  controls.zoomToCursor = true;
+  controls.zoomSpeed = 0.85;
+  controls.rotateSpeed = 0.72;
+  controls.panSpeed = 0.8;
+  controls.screenSpacePanning = true;
   controls.target.set(0, 0.7, 0);
-  controls.maxPolarAngle = Math.PI * 0.49;
-  controls.minDistance = 2;
-  controls.maxDistance = 42;
+  controls.minPolarAngle = 0.18;
+  controls.maxPolarAngle = Math.PI * 0.48;
+  controls.minDistance = 1.6;
+  controls.maxDistance = 36;
   controls.mouseButtons = {
-    LEFT: THREE.MOUSE.ROTATE,
-    MIDDLE: THREE.MOUSE.DOLLY,
-    RIGHT: THREE.MOUSE.PAN,
+    LEFT: -1,
+    MIDDLE: THREE.MOUSE.PAN,
+    RIGHT: THREE.MOUSE.ROTATE,
   };
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (ev.button === 2) controls.mouseButtons.RIGHT = ev.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  });
 
   scene.add(new THREE.HemisphereLight(0xf7f1e6, 0x8d978c, 0.72));
   const sun = new THREE.DirectionalLight(0xfff4e4, 1.35);
@@ -339,8 +349,39 @@ export function createViewport(canvas, handlers = {}) {
     mesh.quaternion.setFromRotationMatrix(basis);
   }
 
+  function plantMesh(obj) {
+    const stand = plantStandIn(obj.n, obj.s || [1, 1, 1]);
+    const group = new THREE.Group();
+    const green = new THREE.MeshStandardMaterial({ color: 0x6f8f62, roughness: 0.86 });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(stand.r * 0.12, stand.r * 0.16, stand.h * 0.45, 7), green);
+    stem.position.y = stand.h * 0.22;
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(stand.r, 8, 6), green);
+    crown.scale.set(1, stand.kind === "wheat" ? 1.6 : 0.72, 1);
+    crown.position.y = stand.h * 0.62;
+    group.add(stem, crown);
+    group.position.set(obj.p[0], obj.p[1], obj.p[2]);
+    group.rotation.y = THREE.MathUtils.degToRad((obj.r && obj.r[1]) || 0);
+    group.userData.plant = true;
+    return group;
+  }
+
   function addObjectMesh(obj, owner, grey, index) {
     const pose = poseFromObject(obj);
+    if (pose.kind === "plant" && obj.n !== "plant_1") {
+      const mesh = plantMesh(obj);
+      mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
+      content.add(mesh);
+      if (!grey) mesh.traverse((n) => { if (n.isMesh) pickables.push(n); });
+      mesh.traverse((n) => { if (n.isMesh) n.userData = mesh.userData; });
+      return;
+    }
+    if (obj.n === "plant_1") {
+      const mesh = plantMesh(obj);
+      mesh.userData = { owner, name: obj.n };
+      content.add(mesh);
+      mesh.traverse((n) => { if (n.isMesh) { n.userData = mesh.userData; if (!grey) pickables.push(n); } });
+      return;
+    }
     let mesh;
     if (pose.kind === "cylinder") {
       mesh = new THREE.Mesh(cylGeo, materialFor(obj, grey, (index % 5) * 4 - 8));
@@ -348,13 +389,17 @@ export function createViewport(canvas, handlers = {}) {
     } else if (pose.kind === "sphere") {
       mesh = new THREE.Mesh(sphGeo, materialFor(obj, grey, 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
+    } else if (pose.kind === "plant") {
+      mesh = plantMesh(obj);
     } else {
       const geo = shapedGeo(obj.n, pose.size[0], pose.size[2], pose.size[1]);
       mesh = new THREE.Mesh(geo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
     }
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
     orientMesh(mesh, pose);
-    mesh.castShadow = obj.n !== "sofa_ph";
+    const soft = obj.m && /Fabric|Blanket|Leather/.test(obj.m);
+    mesh.castShadow = obj.n !== "sofa_ph" && !soft;
+    if (soft && mesh.material) mesh.material.shadowSide = THREE.FrontSide;
     mesh.receiveShadow = true;
     mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
     if (obj._acc && animateAcc) {
@@ -428,14 +473,26 @@ export function createViewport(canvas, handlers = {}) {
       edges.rotation.y = THREE.MathUtils.degToRad(item.yaw || 0);
       overlay.add(edges);
 
-      if (item.type !== "rug" && !focus) {
+      if (item.type !== "rug") {
         const dir = dirFromYaw(item.yaw || 0);
-        const knob = new THREE.Mesh(
-          new THREE.SphereGeometry(0.028, 14, 10),
-          new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.4 }),
-        );
-        knob.position.set(item.x + dir[0] * (fp.w / 2 + 0.1), y + 0.08, item.z + dir[1] * (fp.w / 2 + 0.1));
-        addHandle(knob, { type: "widen" });
+        const side = [-dir[1], dir[0]];
+        for (const sign of [-1, 1]) {
+          const tab = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.08, 0.16),
+            new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.4, emissive: accentHex, emissiveIntensity: 0.2 }),
+          );
+          tab.position.set(item.x + dir[0] * sign * (fp.w / 2 + 0.12), y + 0.16, item.z + dir[1] * sign * (fp.w / 2 + 0.12));
+          tab.rotation.y = THREE.MathUtils.degToRad(item.yaw || 0);
+          addHandle(tab, { type: "widen" });
+        }
+        if (["coffee", "rug", "dining", "bookshelf", "lsofa"].includes(item.type) === false && item.depth) {
+          const tab = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.08, 0.08),
+            new THREE.MeshStandardMaterial({ color: 0xf0c36a, roughness: 0.4 }),
+          );
+          tab.position.set(item.x + side[0] * (fp.d / 2 + 0.12), y + 0.16, item.z + side[1] * (fp.d / 2 + 0.12));
+          addHandle(tab, { type: "deepen" });
+        }
       }
     }
     if (selection.kind === "room" && selection.room) {
@@ -489,6 +546,70 @@ export function createViewport(canvas, handlers = {}) {
         }
       }
     });
+  }
+
+  let hoverId = null;
+  function setHover(id) {
+    hoverId = id;
+    canvas.style.cursor = id ? "pointer" : "";
+    content.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.material || !mesh.userData.owner) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!mat.emissive) continue;
+        const on = id && mesh.userData.owner.id === id;
+        mat.emissive.setHex(on ? accentHex : 0x000000);
+        mat.emissiveIntensity = on ? 0.18 : (mat.userData.glow || 0);
+      }
+    });
+  }
+
+  function setBuildPreview(spec) {
+    const old = overlay.getObjectByName("build-preview");
+    if (old) {
+      overlay.remove(old);
+      old.traverse((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) n.material.dispose();
+      });
+    }
+    if (!spec) return;
+    const group = new THREE.Group();
+    group.name = "build-preview";
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xe8e0d2,
+      transparent: true,
+      opacity: spec.ghost === false ? 0.92 : 0.48,
+      roughness: 0.8,
+      depthWrite: false,
+    });
+    for (const wall of spec.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, spec.height || 2.8, 0.15), mat);
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2, (spec.baseY || 0) + (spec.height || 2.8) / 2, (wall.a[1] + wall.b[1]) / 2);
+      mesh.rotation.y = Math.atan2(dx, dz);
+      group.add(mesh);
+    }
+    if (spec.floor && spec.floor.length > 2) {
+      const shape = new THREE.Shape(spec.floor.map((p) => new THREE.Vector2(p[0], -p[1])));
+      const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0xc9a36a, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.03;
+      group.add(floor);
+    }
+    if (spec.snap) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.12, 0.2, 24),
+        new THREE.MeshBasicMaterial({ color: accentHex, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(spec.snap[0], 0.04, spec.snap[1]);
+      group.add(ring);
+    }
+    overlay.add(group);
   }
 
   function setPreview(points, closed) {
@@ -569,6 +690,24 @@ export function createViewport(canvas, handlers = {}) {
     hitHandle,
     setScene,
     setPreview,
+    setBuildPreview,
+    setHover,
+    hoverAt(ev) {
+      setPointer(ev);
+      const hits = raycaster.intersectObjects(pickables, false);
+      return hits[0]?.object.userData.owner || null;
+    },
+    panBy(dx, dz) {
+      camera.position.x += dx;
+      camera.position.z += dz;
+      controls.target.x += dx;
+      controls.target.z += dz;
+    },
+    yawBy(deg) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+      camera.position.copy(controls.target).add(offset);
+    },
     cameraXZ,
     setOrbitEnabled(on) {
       controls.enabled = on;

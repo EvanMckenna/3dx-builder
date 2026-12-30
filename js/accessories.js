@@ -1,277 +1,254 @@
 /**
- * Lived-in accessories. Deterministic from item.seed + item.livedIn.
- * Parts are at least 2 cm and overlap their host surface.
+ * Lived-in vignettes built from primitives.
+ * Each slider level adds the next curated layer. Reroll picks a layout, not random scatter.
  */
 import { mulberry32 } from "./geom.js";
 import { MAT } from "./materials.js";
 
 const CREAM = [0.93, 0.89, 0.83];
-const SAND = [0.86, 0.8, 0.73];
+const TEAL = [0.42, 0.58, 0.62];
+const TERR = [0.72, 0.46, 0.38];
 const SAGE = [0.62, 0.72, 0.66];
-const CLAY = [0.8, 0.6, 0.55];
-const OAT = [0.9, 0.86, 0.8];
+const MUSTARD = [0.78, 0.62, 0.28];
+const ORANGE = [0.78, 0.46, 0.24];
+const BLACK = [0.16, 0.16, 0.17];
+const GREY = [0.55, 0.54, 0.52];
+const GOLD = [0.72, 0.62, 0.32];
 const WALNUT = [0.64, 0.55, 0.48];
-const BRASS = [0.86, 0.74, 0.52];
-const MARBLE = [0.96, 0.95, 0.93];
-const LEAF = [0.42, 0.58, 0.4];
-const LEAF_HI = [0.52, 0.66, 0.46];
-const BLOSSOM = [0.97, 0.95, 0.93];
-const WAX = [0.94, 0.9, 0.82];
-const FLAME = [1, 0.78, 0.4];
-const GLASS = [0.9, 0.94, 0.95];
-const PAGES = [0.92, 0.9, 0.86];
+const PAGES = [0.94, 0.92, 0.88];
+const GLASS = [0.86, 0.92, 0.94];
+const SCREEN = [0.28, 0.46, 0.72];
+const COPPER = [0.72, 0.46, 0.28];
 
-const PALETTES = {
-  warm: [CREAM, SAND, CLAY, OAT, [0.78, 0.7, 0.62]],
-  sage: [SAGE, CREAM, OAT, [0.7, 0.76, 0.72], SAND],
-  linen: [CREAM, OAT, SAND, [0.88, 0.84, 0.78]],
-};
+const SPINES = [TEAL, CREAM, TERR, SAGE, MUSTARD];
 
-function pick(rand, list) {
-  return list[Math.floor(rand() * list.length) % list.length];
+function hardback(h, x, y, z, w, d, t, cover, yaw = 0) {
+  const thick = Math.max(0.024, t);
+  h.boxCh(x, y, z, w, d, thick, cover, MAT.plaster, yaw);
+  h.box(x, y + 0.003, z, w - 0.016, d - 0.012, Math.max(0.02, thick - 0.006), PAGES, MAT.plaster, yaw);
 }
 
-function book(h, x, y, z, w, d, t, cover, yaw = 0) {
-  h.boxCh(x, y, z, w, d, Math.max(0.022, t), cover, MAT.plaster, yaw);
-  h.box(x, y + 0.004, z, w - 0.02, d - 0.016, Math.max(0.02, t - 0.006), PAGES, MAT.plaster, yaw);
+function stack(h, x, y, z, colors, yaw = 0) {
+  let top = y;
+  colors.forEach((cover, i) => {
+    hardback(h, x + i * 0.008, top, z - i * 0.006, 0.22 - i * 0.008, 0.16, 0.028, cover, yaw + (i - 1) * 4);
+    top += 0.028;
+  });
+  return top;
 }
 
-function candle(h, x, y, z, dia = 0.07, height = 0.1) {
-  h.cyl(x, y, z, Math.max(0.04, dia), height, WAX, MAT.plaster);
-  h.sphere(x, y + height - 0.004, z, 0.022, 0.022, 0.03, FLAME, MAT.glow);
+function tray(h, x, y, z, yaw = 0) {
+  h.boxCh(x, y, z, 0.34, 0.22, 0.024, [0.62, 0.52, 0.38], MAT.walnut, yaw);
+  h.box(x, y + 0.018, z, 0.3, 0.18, 0.02, [0.7, 0.6, 0.44], MAT.floorWood, yaw);
+  h.cyl(x - 0.15, y + 0.01, z, 0.03, 0.04, WALNUT, MAT.walnut);
+  h.cyl(x + 0.15, y + 0.01, z, 0.03, 0.04, WALNUT, MAT.walnut);
 }
 
-function bowl(h, x, y, z, dia = 0.22) {
-  h.sphere(x, y, z, dia, dia, 0.07, [0.55, 0.5, 0.46], MAT.metalAlt);
-  h.cyl(x, y + 0.04, z, dia * 0.62, 0.022, [0.42, 0.38, 0.36], MAT.metalAlt);
+function grassPot(h, x, y, z, scale = 0.32) {
+  h.cyl(x, y, z, 0.09, 0.03, GREY, MAT.plaster);
+  h.cyl(x, y + 0.02, z, 0.08, 0.08, GREY, MAT.concrete);
+  h.cyl(x, y + 0.09, z, 0.06, 0.022, [0.28, 0.18, 0.12], MAT.concrete);
+  h.prop("GrS5", x, y + 0.11, z, 16, [scale, scale, scale * 1.15]);
 }
 
-function vaseStems(h, x, y, z, scale = 1) {
-  const vh = 0.22 * scale;
-  h.cyl(x, y, z, 0.11 * scale, vh, [0.42, 0.4, 0.4], MAT.glass);
-  // Fuller stems: 2 cm thick, rooted inside the vase, with blossom clusters.
-  const stems = [
-    [-0.03, 0.02, 0.34],
-    [0.025, -0.015, 0.4],
-    [0.0, 0.03, 0.3],
-    [-0.02, -0.025, 0.36],
-    [0.03, 0.01, 0.28],
-  ];
-  for (const [dx, dz, len] of stems) {
-    const L = len * scale;
-    h.box(x + dx * scale, y + vh - 0.06, z + dz * scale, 0.024, 0.024, L, WALNUT, MAT.walnut);
-    h.sphere(x + dx * scale, y + vh + L - 0.05, z + dz * scale, 0.032, 0.032, 0.028, BLOSSOM, MAT.plaster);
-    h.sphere(x + dx * scale + 0.018, y + vh + L - 0.07, z + dz * scale + 0.01, 0.024, 0.024, 0.022, BLOSSOM, MAT.plaster);
-    h.sphere(x + dx * scale - 0.016, y + vh + L * 0.72, z + dz * scale, 0.022, 0.022, 0.02, BLOSSOM, MAT.plaster);
-  }
+function blackVase(h, x, y, z) {
+  h.cyl(x, y, z, 0.07, 0.22, BLACK, MAT.metalAlt);
+  h.cyl(x, y + 0.2, z, 0.05, 0.03, BLACK, MAT.metalAlt);
+  h.prop("GrS9", x, y + 0.22, z, 8, [0.16, 0.16, 0.32]);
 }
 
-function plant(h, x, y, z, scale = 1) {
-  h.cyl(x, y, z, 0.1 * scale, 0.08 * scale, [0.72, 0.68, 0.62], MAT.plaster);
-  h.sphere(x, y + 0.05 * scale, z, 0.16 * scale, 0.16 * scale, 0.14 * scale, LEAF, MAT.fabric);
-  h.sphere(x + 0.03, y + 0.1 * scale, z - 0.02, 0.12 * scale, 0.12 * scale, 0.1 * scale, LEAF_HI, MAT.fabric);
+function whiskey(h, x, y, z) {
+  h.cyl(x, y, z, 0.09, 0.02, WALNUT, MAT.walnut);
+  h.cyl(x, y + 0.018, z, 0.055, 0.07, GLASS, MAT.glass);
+  h.cyl(x, y + 0.03, z, 0.042, 0.03, [0.62, 0.4, 0.18], MAT.glass);
 }
 
-function cup(h, x, y, z) {
-  h.cyl(x, y, z, 0.07, 0.07, CREAM, MAT.plaster);
-  h.cyl(x, y + 0.05, z, 0.055, 0.022, [0.45, 0.32, 0.24], MAT.plaster);
+function coasterStack(h, x, y, z) {
+  h.cyl(x, y, z, 0.08, 0.02, WALNUT, MAT.walnut);
+  h.cyl(x, y + 0.018, z, 0.076, 0.02, CREAM, MAT.plaster);
+  h.cyl(x, y + 0.036, z, 0.072, 0.02, WALNUT, MAT.walnut);
 }
 
-function tray(h, x, y, z, dia = 0.36) {
-  h.cyl(x, y, z, dia, 0.022, BRASS, MAT.copper);
+function phone(h, x, y, z, yaw = 12) {
+  h.boxCh(x, y, z, 0.07, 0.14, 0.02, BLACK, MAT.metalAlt, yaw);
+  h.box(x, y + 0.016, z, 0.058, 0.12, 0.02, SCREEN, MAT.glow, yaw);
 }
 
-function wineGlass(h, x, y, z) {
-  h.cyl(x, y, z, 0.06, 0.02, GLASS, MAT.glass);
-  h.cyl(x, y + 0.018, z, 0.02, 0.08, GLASS, MAT.glass);
-  h.sphere(x, y + 0.09, z, 0.055, 0.055, 0.07, GLASS, MAT.glass);
+function note(h, x, y, z, yaw = -8) {
+  h.box(x, y, z, 0.1, 0.08, 0.02, CREAM, MAT.plaster, yaw);
 }
 
-const POOLS = {
-  table: ["books", "stack", "tray", "candle", "bowl", "vase", "plant", "cup"],
-  seat: ["scatter", "lumbar", "throw", "blanket"],
-  bed: ["scatter", "lumbar", "throw", "blanket", "pillow", "runner"],
-  shelf: ["books", "vase", "ceramic", "print", "plant", "lamp"],
-  dining: ["runner", "setting", "candle", "centre"],
-  kitchen: ["board", "fruit", "stems", "cookbooks", "cup"],
-};
-
-export function poolFor(type) {
-  if (["coffee", "marble", "sidetable"].includes(type)) return "table";
-  if (["lsofa", "linensofa", "sofa", "armchair", "atriumsofa", "bench", "curvedsofa"].includes(type)) return "seat";
-  if (type === "bed") return "bed";
-  if (["bookshelf", "cabinet", "tvwall", "sideboard", "kitchenrun"].includes(type)) return "shelf";
-  if (type === "dining") return "dining";
-  if (type === "island") return "kitchen";
-  return null;
+function jar(h, x, y, z, fill) {
+  h.cyl(x, y, z, 0.08, 0.14, GLASS, MAT.glass);
+  h.cyl(x, y + 0.03, z, 0.06, 0.08, fill, MAT.plaster);
+  h.cyl(x, y + 0.13, z, 0.084, 0.022, BLACK, MAT.metalAlt);
 }
 
-function surfaceOf(item, fp) {
-  const type = item.type;
-  if (type === "coffee" || type === "marble") return { y: 0.37, w: (item.width || 1.4) * 0.72, d: 0.52, soft: false };
-  if (type === "sidetable") return { y: 0.488, w: 0.28, d: 0.28, soft: false };
-  if (type === "dining") return { y: 0.75, w: (item.width || 2.2) * 0.7, d: 0.55, soft: false };
-  if (type === "island") return { y: 0.92, w: (item.width || 2.8) * 0.7, d: 0.7, soft: false };
-  if (type === "sideboard") return { y: 0.74, w: (item.width || 2.2) * 0.7, d: 0.28, soft: false };
-  if (["lsofa", "linensofa", "sofa", "atriumsofa"].includes(type)) {
-    return { y: 0.4, w: (item.width || fp.w) * 0.62, d: 0.42, soft: true };
-  }
-  if (type === "curvedsofa") return { y: 0.36, w: 0.7, d: 0.36, soft: true };
-  if (type === "armchair") return { y: 0.42, w: 0.42, d: 0.36, soft: true };
-  if (type === "bed") return { y: 0.58, w: (item.width || 1.93) * 0.7, d: 0.7, soft: true };
-  if (type === "bench") return { y: 0.44, w: (item.width || 1.4) * 0.6, d: 0.28, soft: true };
-  if (type === "bookshelf") {
-    const H = item.height || 2.1;
-    const shelves = [1, 2, 3].map((s) => 0.08 + ((H - 0.16) * s) / 4.2 + 0.024);
-    return { y: shelves[0], w: (item.width || fp.w) * 0.55, d: 0.16, soft: false, shelves };
-  }
-  if (type === "cabinet") return { y: 0.624, w: (item.width || fp.w) * 0.55, d: 0.16, soft: false, shelves: [0.624, 1.074, 1.524, 1.974] };
-  if (type === "tvwall") return { y: 0.724, w: Math.min(0.4, (item.width || 4) * 0.12), d: 0.16, soft: false, shelves: [0.724, 1.274, 1.824], sides: true };
-  if (type === "kitchenrun") return { y: 0.93, w: 0.4, d: 0.2, soft: false, shelves: [0.93, 1.424, 1.924] };
-  return { y: 0.4, w: 0.6, d: 0.4, soft: false };
+function mug(h, x, y, z, color) {
+  h.cyl(x, y, z, 0.06, 0.07, color, MAT.plaster);
+  h.cyl(x + 0.04, y + 0.02, z, 0.02, 0.04, color, MAT.plaster);
 }
 
-function occupy(slots, x, z, r) {
-  for (const s of slots) {
-    if (Math.hypot(s.x - x, s.z - z) < s.r + r + 0.02) return false;
-  }
-  slots.push({ x, z, r });
-  return true;
+function frame(h, x, y, z) {
+  h.box(x, y, z, 0.22, 0.02, 0.28, BLACK, MAT.metalAlt);
+  h.box(x, y + 0.02, z + 0.004, 0.16, 0.02, 0.22, CREAM, MAT.fabric);
 }
 
-function placeKind(h, kind, x, y, z, rand, pal, scale) {
-  const col = pick(rand, pal);
-  if (kind === "books") book(h, x, y, z, 0.24, 0.17, 0.03, col, rand() * 12 - 6);
-  else if (kind === "stack") {
-    book(h, x, y, z, 0.24, 0.17, 0.032, col, 4);
-    book(h, x + 0.01, y + 0.032, z, 0.22, 0.16, 0.028, pick(rand, pal), -3);
-    book(h, x - 0.005, y + 0.06, z, 0.2, 0.15, 0.026, pick(rand, pal), 2);
-  } else if (kind === "tray") {
-    tray(h, x, y, z, 0.4);
-    candle(h, x - 0.08, y + 0.022, z + 0.06, 0.07, 0.1);
-  } else if (kind === "candle") candle(h, x, y, z, 0.075, 0.11);
-  else if (kind === "bowl") bowl(h, x, y, z, 0.24);
-  else if (kind === "vase" || kind === "stems") vaseStems(h, x, y, z, 1.15);
-  else if (kind === "plant") plant(h, x, y, z, scale);
-  else if (kind === "cup") cup(h, x, y, z);
-  else if (kind === "scatter") {
-    h.tilted("Sofa2", [x, y + 0.12, z], 0.36 * scale, 0.14, 0.32 * scale, col, MAT.fabric, 286, rand() * 30 - 15, 0);
-  } else if (kind === "lumbar") {
-    h.soft(x, y - 0.02, z, 0.42 * scale, 0.14, 0.22, col, MAT.throw, rand() * 12 - 6);
-  } else if (kind === "throw" || kind === "blanket") {
-    h.soft(x, y - 0.015, z, 0.46 * scale, 0.32 * scale, 0.03, col, MAT.throw, rand() * 10 - 5);
-  } else if (kind === "pillow") {
-    h.sofa2(x, y - 0.02, z, 0.4, 0.22, 0.28, col, MAT.fabric);
-  } else if (kind === "runner") {
-    h.soft(x, y - 0.01, z, 0.7 * scale, 0.28, 0.028, col, MAT.throw);
-  } else if (kind === "ceramic") {
-    h.cyl(x, y, z, 0.1, 0.16, col, MAT.plaster);
-  } else if (kind === "print") {
-    h.boxCh(x, y, z, 0.18, 0.03, 0.24, CREAM, MAT.plaster);
-    h.box(x, y + 0.03, z + 0.004, 0.14, 0.02, 0.18, col, MAT.fabric);
-  } else if (kind === "lamp") {
-    h.cyl(x, y, z, 0.1, 0.04, BRASS, MAT.copper);
-    h.cyl(x, y + 0.04, z, 0.16, 0.14, CREAM, MAT.fabric);
-    h.light("LightP", x, y + 0.12, z, 0.16, [0.2789, 0.1973, 0.0749]);
-  } else if (kind === "runner" || kind === "dining-runner") {
-    h.box(x, y, z, 0.36, 0.9 * scale, 0.022, CREAM, MAT.fabric);
-  } else if (kind === "setting") {
-    h.cyl(x, y, z, 0.22, 0.02, MARBLE, MAT.plaster);
-    wineGlass(h, x + 0.08, y + 0.02, z + 0.1);
-  } else if (kind === "centre") {
-    bowl(h, x, y, z, 0.26);
-    h.sphere(x, y + 0.04, z, 0.07, 0.07, 0.06, [0.78, 0.72, 0.42], MAT.plaster);
-  } else if (kind === "board") {
-    h.boxCh(x, y, z, 0.32, 0.2, 0.024, WALNUT, MAT.walnut, 6);
-    h.sphere(x, y + 0.02, z, 0.1, 0.06, 0.05, [0.86, 0.74, 0.52], MAT.plaster);
-  } else if (kind === "fruit") {
-    bowl(h, x, y, z, 0.22);
-    h.sphere(x - 0.03, y + 0.04, z, 0.06, 0.06, 0.055, [0.82, 0.42, 0.32], MAT.plaster);
-    h.sphere(x + 0.04, y + 0.04, z + 0.02, 0.055, 0.055, 0.05, [0.86, 0.7, 0.32], MAT.plaster);
-  } else if (kind === "cookbooks") {
-    book(h, x, y, z, 0.24, 0.18, 0.028, col, 8);
-    book(h, x, y + 0.028, z, 0.22, 0.17, 0.024, pick(rand, pal), -4);
-  }
+function dish(h, x, y, z) {
+  h.cyl(x, y, z, 0.2, 0.024, BLACK, MAT.metalAlt);
+  h.sphere(x + 0.02, y + 0.02, z, 0.05, 0.04, 0.035, GREY, MAT.concrete);
 }
 
-/**
- * Add lived-in accessories for levels 1..livedIn.
- * Returns the number of accessory objects added.
- */
-export function addLivedIn(h, item, fp) {
-  const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
-  if (level <= 0) return 0;
-  const poolName = poolFor(item.type);
-  if (!poolName) return 0;
-  const pool = POOLS[poolName];
-  const seed = (item.seed ?? 1) >>> 0;
-  const rand = mulberry32(seed + level * 97);
-  const pal = PALETTES[item.palette || (poolName === "seat" || poolName === "bed" ? "linen" : "warm")];
-  const surf = surfaceOf(item, fp);
-  const slots = [];
-  const start = h.objs.length;
-  const scale = Math.max(0.75, Math.min(1.25, (item.width || fp.w || 1.2) / 1.6));
+function bowlPlanter(h, x, y, z) {
+  h.cyl(x, y, z, 0.22, 0.05, [0.74, 0.7, 0.64], MAT.concrete);
+  h.cyl(x, y + 0.04, z, 0.16, 0.022, [0.28, 0.18, 0.12], MAT.concrete);
+  h.prop("GrS5", x, y + 0.06, z, 20, [0.45, 0.45, 0.4]);
+}
 
-  // Dining and kitchen have structured layouts at higher levels, plus random extras.
-  if (poolName === "dining" && level >= 1) {
-    placeKind(h, "runner", 0, surf.y, 0, rand, pal, scale);
-  }
-  if (poolName === "dining" && level >= 2) {
-    const n = Math.max(2, Math.round((item.width || 2.2) / 0.7));
-    for (let i = 0; i < n; i++) {
-      const z = -((n - 1) * 0.42) / 2 + i * 0.42;
-      placeKind(h, "setting", -0.28, surf.y, z, rand, pal, 1);
-      placeKind(h, "setting", 0.28, surf.y, z, rand, pal, 1);
-    }
-  }
-
-  if (poolName === "table") {
-    const top = surf.y;
-    const plan = [
-      ["stack", -0.38, 0.08],
-      ["books", -0.34, -0.16],
-      ["tray", 0.28, 0.04],
-      ["candle", 0.16, 0.12],
-      ["vase", -0.02, -0.22],
-      ["bowl", -0.08, 0.16],
-      ["cup", 0.08, -0.18],
-      ["plant", 0.42, 0.16],
-      ["candle", -0.12, -0.2],
-      ["books", 0.02, 0.2],
-    ];
-    const n = Math.min(plan.length, level * 2);
-    for (let i = 0; i < n; i++) {
-      const [kind, x, z] = plan[i];
-      placeKind(h, kind, x, top, z, rand, pal, 1);
-    }
-  }
-
-  const count = poolName === "table" || poolName === "dining" ? 0 : level * 2;
-  for (let i = 0; i < count; i++) {
-    const kind = pool[(Math.floor(rand() * pool.length) + i) % pool.length];
-    let placed = false;
-    for (let attempt = 0; attempt < 12 && !placed; attempt++) {
-      const x = (rand() - 0.5) * surf.w;
-      const z = (rand() - 0.5) * surf.d;
-      const r = 0.12 * scale;
-      if (!occupy(slots, x, z, r)) continue;
-      const sink = surf.soft ? 0.012 + rand() * 0.016 : 0.002;
-      const shelfY = Array.isArray(surf.shelves) ? surf.shelves[i % surf.shelves.length] : null;
-      const y = shelfY != null ? shelfY - 0.002 : surf.y - sink;
-      const px = surf.sides ? ((i % 2 === 0 ? -1 : 1) * ((item.width || 4) / 2 - 0.28)) : x;
-      placeKind(h, kind, px, y, z, rand, pal, scale);
-      placed = true;
-    }
-  }
-
-  if (poolName === "dining" && level >= 4) placeKind(h, "candle", 0, surf.y + 0.01, 0.42, rand, pal, 1);
-  if (poolName === "dining" && level >= 5) placeKind(h, "centre", 0, surf.y + 0.01, 0, rand, pal, 1);
-  if (poolName === "kitchen" && level >= 3) placeKind(h, "cup", 0.4, surf.y, 0.2, rand, pal, 1);
-
+function mark(h, start, level) {
   for (let i = start; i < h.objs.length; i++) {
     h.objs[i]._acc = true;
     h.objs[i]._level = level;
     h.objs[i]._drop = i - start;
   }
+}
+
+function coffeeVignette(h, item, level, layout) {
+  const y = 0.42;
+  const flip = layout ? -1 : 1;
+  if (level >= 1) {
+    tray(h, -0.22 * flip, y, 0.04, 6 * flip);
+    stack(h, -0.22 * flip, y + 0.036, 0.04, [TEAL, CREAM, TERR], 8 * flip);
+  }
+  if (level >= 2) grassPot(h, 0.28 * flip, y, 0.12, 0.18);
+  if (level >= 3) blackVase(h, 0.08 * flip, y, -0.16);
+  if (level >= 4) {
+    hardback(h, -0.02 * flip, y, 0.16, 0.2, 0.14, 0.026, layout ? MUSTARD : ORANGE, 18 * flip);
+    whiskey(h, 0.32 * flip, y, -0.08);
+  }
+  if (level >= 5) {
+    coasterStack(h, -0.38 * flip, y, -0.14);
+    phone(h, 0.18 * flip, y, 0.18, 14 * flip);
+    note(h, 0.02 * flip, y, -0.02, -10 * flip);
+  }
+}
+
+function sideVignette(h, level, layout) {
+  const y = 0.52;
+  if (level >= 1) stack(h, -0.04, y, 0.02, [CREAM, SAGE, TEAL], layout ? -6 : 8);
+  if (level >= 2) grassPot(h, 0.1, y, -0.06, 0.26);
+  if (level >= 3) whiskey(h, -0.1, y, -0.08);
+  if (level >= 4) note(h, 0.08, y, 0.1, 12);
+  if (level >= 5) phone(h, -0.08, y, 0.1, -16);
+}
+
+function kitchenVignette(h, item, level) {
+  const y = 0.92;
+  const W = item.width || 2.8;
+  if (level >= 1) {
+    h.box(0, y, -0.42, 0.04, 0.04, 0.52, WALNUT, MAT.walnut);
+    h.box(0, 1.42, -0.42, Math.min(1.6, W * 0.55), 0.22, 0.03, WALNUT, MAT.walnut);
+    jar(h, -0.36, 1.45, -0.42, [0.72, 0.62, 0.4]);
+    jar(h, -0.18, 1.45, -0.42, [0.55, 0.42, 0.28]);
+    jar(h, 0.0, 1.45, -0.42, [0.78, 0.74, 0.62]);
+  }
+  if (level >= 2) {
+    h.box(0, 1.4, -0.4, Math.min(1.5, W * 0.5), 0.02, 0.024, BLACK, MAT.metalAlt);
+    const cols = [CREAM, SAGE, TERR, MUSTARD];
+    for (let i = 0; i < 4; i++) {
+      const x = -0.36 + i * 0.22;
+      h.box(x, 1.22, -0.4, 0.02, 0.02, 0.18, BLACK, MAT.metalAlt);
+      mug(h, x, 1.16, -0.4, cols[i]);
+    }
+  }
+  if (level >= 3) {
+    h.cyl(-0.42, y, 0.18, 0.09, 0.16, CREAM, MAT.plaster);
+    h.cyl(-0.28, y, 0.18, 0.09, 0.18, SAGE, MAT.plaster);
+    h.cyl(-0.14, y, 0.18, 0.09, 0.14, WALNUT, MAT.walnut);
+    h.cyl(-0.42, y + 0.15, 0.18, 0.094, 0.022, WALNUT, MAT.walnut);
+    h.cyl(-0.28, y + 0.17, 0.18, 0.094, 0.022, WALNUT, MAT.walnut);
+    h.cyl(-0.14, y + 0.13, 0.18, 0.094, 0.022, WALNUT, MAT.walnut);
+  }
+  if (level >= 4) bowlPlanter(h, 0.42, y, 0.1);
+  if (level >= 5) {
+    h.box(0.2, 1.45, -0.4, 0.03, 0.03, 0.28, WALNUT, MAT.walnut);
+    h.box(0.42, 1.7, -0.4, 0.7, 0.02, 0.024, BLACK, MAT.metalAlt);
+    h.cyl(0.28, 1.52, -0.4, 0.02, 0.18, COPPER, MAT.copper);
+    h.cyl(0.4, 1.5, -0.4, 0.02, 0.2, COPPER, MAT.copper);
+    grassPot(h, 0.62, 1.45, -0.4, 0.22);
+    h.cyl(0.12, 1.45, -0.42, 0.06, 0.12, [0.9, 0.88, 0.82], MAT.plaster);
+    h.prop("GrS9", 0.12, 1.56, -0.42, 30, [0.2, 0.2, 0.28]);
+  }
+}
+
+function consoleVignette(h, item, level, layout) {
+  const y = 0.76;
+  const W = item.width || 2.2;
+  if (level >= 1) {
+    h.box(0, y, -0.18, Math.min(1.3, W * 0.6), 0.03, 0.7, [0.9, 0.88, 0.84], MAT.plaster);
+    for (let i = 0; i < 4; i++) frame(h, -0.48 + i * 0.28, 1.15, -0.16);
+  }
+  if (level >= 2) bowlPlanter(h, -W * 0.28, y, 0.02);
+  if (level >= 3) dish(h, 0.05, y, 0.04);
+  if (level >= 4) {
+    stack(h, 0.38, y, -0.02, [TEAL, CREAM, TERR, SAGE], layout ? 6 : -4);
+    h.boxCh(0.22, y, 0.1, 0.12, 0.02, 0.16, WALNUT, MAT.walnut, 16);
+  }
+  if (level >= 5) {
+    h.cyl(-0.05, y, -0.08, 0.12, 0.05, CREAM, MAT.plaster);
+    h.cyl(-0.05, y + 0.04, -0.08, 0.08, 0.022, [0.42, 0.38, 0.34], MAT.plaster);
+  }
+}
+
+function diningVignette(h, item, level) {
+  const y = 0.75;
+  if (level >= 1) h.box(0, y, 0, 0.28, Math.min(1.1, (item.depth || 0.9) * 0.7), 0.02, CREAM, MAT.fabric);
+  if (level >= 2) {
+    whiskey(h, -0.28, y, -0.16);
+    whiskey(h, 0.28, y, 0.16);
+  }
+  if (level >= 3) grassPot(h, 0, y, 0, 0.28);
+  if (level >= 4) stack(h, -0.4, y, 0.12, [CREAM, SAGE], 10);
+  if (level >= 5) note(h, 0.36, y, -0.1, -8);
+}
+
+function shelfVignette(h, item, level) {
+  const H = item.height || 2.1;
+  const y = 0.08 + ((H - 0.16) * 2) / 4.2 + 0.024;
+  if (level >= 1) stack(h, -0.2, y, 0.02, [TEAL, CREAM, TERR], 0);
+  if (level >= 2) grassPot(h, 0.22, y, 0.02, 0.24);
+  if (level >= 3) h.cyl(0.02, y, 0.04, 0.1, 0.05, CREAM, MAT.plaster);
+  if (level >= 4) hardback(h, -0.28, y, -0.02, 0.16, 0.12, 0.024, MUSTARD, 12);
+  if (level >= 5) jar(h, 0.32, y, 0, [0.7, 0.62, 0.42]);
+}
+
+export function poolFor(type) {
+  if (["coffee", "marble", "sidetable", "dining", "island", "sideboard", "bookshelf"].includes(type)) return type;
+  if (["lsofa", "armchair"].includes(type)) return "seat";
+  return null;
+}
+
+export function addLivedIn(h, item, fp) {
+  const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
+  if (level <= 0) return 0;
+  const seed = (item.seed ?? 1) >>> 0;
+  const rand = mulberry32(seed + 17);
+  const layout = rand() > 0.5 ? 1 : 0;
+  const start = h.objs.length;
+
+  if (item.type === "coffee" || item.type === "marble") coffeeVignette(h, item, level, layout);
+  else if (item.type === "sidetable") sideVignette(h, level, layout);
+  else if (item.type === "island") kitchenVignette(h, item, level);
+  else if (item.type === "sideboard") consoleVignette(h, item, level, layout);
+  else if (item.type === "dining") diningVignette(h, item, level);
+  else if (item.type === "bookshelf") shelfVignette(h, item, level);
+  else if (item.type === "lsofa" || item.type === "armchair") {
+    const y = item.type === "lsofa" ? 0.4 : 0.4;
+    if (level >= 1) h.sofa2(-0.28, y - 0.02, -0.08, 0.36, 0.16, 0.28, SAGE, MAT.fabric);
+    if (level >= 2) h.sofa2(0.3, y - 0.02, -0.06, 0.34, 0.16, 0.26, TERR, MAT.fabric);
+    if (level >= 3) h.boxCh(0.02, y - 0.03, -0.12, 0.38, 0.14, 0.16, CREAM, MAT.throw);
+  }
+
+  mark(h, start, level);
   return h.objs.length - start;
 }

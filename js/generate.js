@@ -42,8 +42,8 @@ export function roomBaseY(room) {
   return room.baseY || 0;
 }
 
-export function outwardNormal(wall, pts) {
-  const n = inwardNormal(wall, pts);
+export function outwardNormal(wall, pts, open = false) {
+  const n = inwardNormal(wall, pts, open);
   return [-n[0], -n[1]];
 }
 
@@ -68,11 +68,13 @@ function lift(objects, dy) {
 }
 
 export function roomWalls(room) {
-  const pts = ensureCCW(roomPoints(room));
+  const open = !!room.open;
+  const pts = open ? roomPoints(room) : ensureCCW(roomPoints(room));
   const walls = [];
-  for (let i = 0; i < pts.length; i++) {
+  const last = open ? pts.length - 1 : pts.length;
+  for (let i = 0; i < last; i++) {
     const a = pts[i];
-    const b = pts[(i + 1) % pts.length];
+    const b = open ? pts[i + 1] : pts[(i + 1) % pts.length];
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
@@ -91,9 +93,10 @@ export function roomWalls(room) {
   return walls;
 }
 
-function inwardNormal(wall, pts) {
+function inwardNormal(wall, pts, open = false) {
   const nx = -wall.dz / wall.len;
   const nz = wall.dx / wall.len;
+  if (open || pts.length < 3) return [nx, nz];
   const probe = [wall.mid[0] + nx * 0.2, wall.mid[1] + nz * 0.2];
   if (pointInPoly(probe[0], probe[1], pts)) return [nx, nz];
   return [-nx, -nz];
@@ -340,11 +343,12 @@ function generateWindow(out, wall, op, pts) {
 
 export function generateRoom(room, view = null) {
   const out = [];
-  const pts = ensureCCW(roomPoints(room));
+  const open = !!room.open;
+  const pts = open ? roomPoints(room) : ensureCCW(roomPoints(room));
   const fullH = room.height || WALL_H;
   const thick = room.thickness || WALL_T;
   const wallMatDefault = room.wallMaterial || MAT.plaster;
-  generateFloor(out, room, pts);
+  if (!open) generateFloor(out, room, pts);
   const walls = roomWalls(room);
   const removed = new Set(room.removedWalls || []);
   for (const wall of walls) {
@@ -357,12 +361,12 @@ export function generateRoom(room, view = null) {
     const before = out.length;
     for (const s of solids) emitWallPiece(out, wall, s.x0, s.x1, s.y0, s.y1, thick, wallMat);
     for (let i = before; i < out.length; i++) tag(out[i], "wall", wall.index);
-    if (room.skirting !== false) {
+    if (!open && room.skirting !== false) {
       const t0 = out.length;
       emitTrimRun(out, wall, pts, FLOOR_T, SKIRT_H, SKIRT_T, SKIRT_T / 2, room.trimMaterial || MAT.walnut);
       for (let i = t0; i < out.length; i++) tag(out[i], "trim", wall.index);
     }
-    if (!cut && room.cornice !== false) {
+    if (!open && !cut && room.cornice !== false) {
       const t0 = out.length;
       emitTrimRun(out, wall, pts, height - 0.08, 0.04, 0.05, 0.02, wallMat);
       emitTrimRun(out, wall, pts, height - 0.04, 0.03, 0.08, 0.03, wallMat);
@@ -436,14 +440,6 @@ export function generateBookshelf(item) {
     }
   }
 
-  if (lived >= 4) {
-    const top = localToWorld(origin, yaw, -width * 0.28, 0, height + 0.04);
-    out.push(placeProp("plant_1", top, yaw));
-  }
-  if (lived >= 5) {
-    const top = localToWorld(origin, yaw, width * 0.26, 0, height + 0.04);
-    out.push(placeProp("plant_2", top, yaw + 20));
-  }
   return out;
 }
 
@@ -652,6 +648,10 @@ export function defaultItem(type, x, z) {
   };
   Object.assign(base, v4Defaults(type), heroDefaults(type));
   if (type === "bookshelf") base.width = 1.24;
+  if (["tallcyl", "bowlplanter", "sqplanter", "tablepot", "pairvase"].includes(type)) {
+    base.potScale = 1;
+    base.plantOffset = 0;
+  }
   if (type === "sofa") base.width = 1.9;
   if (type === "coffee") base.width = 1.15;
   if (type === "rug") {
@@ -665,10 +665,24 @@ export function defaultRoomRect(rect, extra = {}) {
   return defaultRoomPoly(rectPoints(rect), extra);
 }
 
+export function defaultWallRun(points, extra = {}) {
+  return {
+    ...defaultRoomPoly(points, extra),
+    id: `wall-${Math.random().toString(36).slice(2, 8)}`,
+    kind: "wall",
+    open: true,
+    points: points.map((p) => [p[0], p[1]]),
+    skirting: false,
+    cornice: false,
+    floor: null,
+  };
+}
+
 export function defaultRoomPoly(points, extra = {}) {
   return {
     id: `room-${Math.random().toString(36).slice(2, 8)}`,
     kind: "poly",
+    open: false,
     points: ensureCCW(points.map((p) => [p[0], p[1]])),
     height: extra.height || WALL_H,
     thickness: WALL_T,
@@ -716,11 +730,12 @@ export function styledLivingRoom(cx = 0, cz = 0, extra = {}) {
   );
   const items = [
     { ...defaultItem("rug", cx + 0.1, cz + 0.05), width: 2.8, depth: 2.0, baseY: extra.baseY || 0 },
-    { ...defaultItem("lsofa", cx - 0.15, cz + 1.15), yaw: 0, width: 3.08, livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
-    { ...defaultItem("coffee", cx + 0.05, cz - 0.05), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
+    { ...defaultItem("lsofa", cx - 0.1, cz + 1.05), yaw: 180, width: 3.29, chaise: "none", livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
+    { ...defaultItem("coffee", cx + 0.05, cz - 0.15), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
     { ...defaultItem("bookshelf", cx - 2.45, cz - 0.15), yaw: 90, width: 1.3, livedIn: 4, seed: 5, baseY: extra.baseY || 0 },
-    { ...defaultItem("globelamp", cx + 2.15, cz + 1.35), baseY: extra.baseY || 0 },
-    { ...defaultItem("olive", cx + 2.2, cz - 1.35), baseY: extra.baseY || 0 },
+    { ...defaultItem("armchair", cx + 1.55, cz + 0.85), yaw: 200, livedIn: 1, seed: 3, baseY: extra.baseY || 0 },
+    { ...defaultItem("tallcyl", cx + 2.2, cz - 1.35), plant: "plant_1", livedIn: 2, seed: 8, baseY: extra.baseY || 0 },
+    { ...defaultItem("tablepot", cx + 0.42, cz - 0.15), plant: "GrS3", plantScale: 0.28, plantHeight: 0.32, baseY: extra.baseY || 0 },
   ];
   return { room, items };
 }

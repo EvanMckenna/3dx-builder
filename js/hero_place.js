@@ -110,6 +110,27 @@ export class Hero {
     });
   }
 
+  /**
+   * Built-in prop. World files store these as n/p/r with r=[270, yaw, 0].
+   * Scale is locked at [1,1,1] because the game mesh cannot be resized.
+   */
+  prop(name, cx, y0, cz, yaw = 0, scale = null) {
+    const p = this.worldPoint(cx, y0, cz);
+    const obj = {
+      n: name,
+      p: round3v(p),
+      r: [270, round3((this.yaw + yaw) % 360), 0],
+    };
+    if (name === "plant_1") {
+      // plant_1 is a full-size tree and cannot be scaled.
+    } else if (scale) {
+      obj.s = [round3(scale[0]), round3(scale[1]), round3(scale[2])];
+    } else {
+      obj.s = [1, 1, 1];
+    }
+    this.objs.push(obj);
+  }
+
   light(kind, cx, y, cz, scale, color, rot) {
     const p = this.worldPoint(cx, y, cz);
     const r = rot ? [rot[0], round3((rot[1] + this.yaw) % 360), rot[2]] : [270, round3(this.yaw), 0];

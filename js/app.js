@@ -3,6 +3,7 @@ import {
   defaultItem,
   defaultRoomRect,
   defaultRoomPoly,
+  defaultWallRun,
   roomWalls,
   roomPoints,
   itemFootprint,
@@ -16,6 +17,7 @@ import { rectFromDrag, snap, snapPoint, closestOnSegment, dist, pointInPoly, ens
 import { buildPickables, exportWorld, downloadWorld, parseWorld, sceneObjectCount } from "./world.js";
 import { dirFromYaw, clamp } from "./transform.js";
 import { MAT } from "./materials.js";
+import { plantsForPot, plantSizeUnverified, PLANTER_TYPES } from "./plants.js";
 
 const CATALOGUE = [
   { type: "wall", cat: "build", part: "walls", sub: "draw", name: "Wall tool", blurb: "Click corners" },
@@ -48,37 +50,28 @@ const CATALOGUE = [
   { type: "featurewall", cat: "build", part: "walls", sub: "draw", name: "Feature wall", blurb: "Marble, brass reveals" },
   { type: "partition", cat: "build", part: "walls", sub: "draw", name: "Fluted glass", blurb: "Ribbed partition" },
   { type: "firewall", cat: "build", part: "walls", sub: "draw", name: "TV / fire wall", blurb: "Marble and hearth" },
-  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "Channel L sofa", blurb: "Mauve, modular", rooms: ["living"] },
-  { type: "linensofa", cat: "live", part: "living", sub: "seat", name: "Linen sofa", blurb: "Roll-arm + ottoman", rooms: ["living"] },
-  { type: "atriumsofa", cat: "live", part: "living", sub: "seat", name: "Atrium sofa", blurb: "Low, deep, modular", rooms: ["living"] },
-  { type: "armchair", cat: "live", part: "living", sub: "seat", name: "Bouclé chair", blurb: "Swivel lounge", rooms: ["living"] },
-  { type: "curvedsofa", cat: "live", part: "living", sub: "seat", name: "Curved sofa", blurb: "Leather arc", rooms: ["living"] },
-  { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Marble, brass base", rooms: ["living", "decor"] },
-  { type: "sidetable", cat: "live", part: "living", sub: "table", name: "Side table", blurb: "Brass drum", rooms: ["living", "bedroom"] },
+  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "Modular sofa", blurb: "Oatmeal, deep seat", rooms: ["living"] },
+  { type: "armchair", cat: "live", part: "living", sub: "seat", name: "Armchair", blurb: "Matches the sofa", rooms: ["living"] },
+  { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Marble, 42 cm", rooms: ["living", "decor"] },
+  { type: "sidetable", cat: "live", part: "living", sub: "table", name: "Side table", blurb: "Walnut and marble", rooms: ["living", "bedroom"] },
   { type: "rug", cat: "live", part: "living", sub: "soft", name: "Wool rug", blurb: "Border and field", rooms: ["living", "bedroom", "decor"] },
-  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "Bays follow width", rooms: ["living", "bedroom"] },
-  { type: "tvwall", cat: "live", part: "living", sub: "store", name: "Slat TV wall", blurb: "Fire and alcoves", rooms: ["living"] },
-  { type: "cabinet", cat: "live", part: "living", sub: "store", name: "Glass cabinet", blurb: "Bays follow width", rooms: ["living", "kitchen"] },
-  { type: "island", cat: "live", part: "kitchen", sub: "table", name: "Kitchen island", blurb: "Waterfall marble", rooms: ["kitchen"] },
-  { type: "kitchenrun", cat: "live", part: "kitchen", sub: "store", name: "Kitchen run", blurb: "Cabinets follow width", rooms: ["kitchen"] },
-  { type: "stool", cat: "live", part: "kitchen", sub: "table", name: "Counter stool", blurb: "Brass frame", rooms: ["kitchen"] },
-  { type: "dining", cat: "live", part: "kitchen", sub: "table", name: "Dining table", blurb: "Chairs follow length", rooms: ["kitchen"] },
-  { type: "sideboard", cat: "live", part: "kitchen", sub: "store", name: "Sideboard", blurb: "Walnut, styled top", rooms: ["kitchen", "living"] },
-  { type: "bed", cat: "live", part: "bedroom", sub: "soft", name: "King bed", blurb: "Channel headboard", rooms: ["bedroom"] },
-  { type: "nightstand", cat: "live", part: "bedroom", sub: "store", name: "Nightstand", blurb: "Lamp and LightP", rooms: ["bedroom"] },
-  { type: "bench", cat: "live", part: "bedroom", sub: "soft", name: "End bench", blurb: "Sit trigger", rooms: ["bedroom"] },
-  { type: "panelwall", cat: "live", part: "bedroom", sub: "store", name: "Panel wall", blurb: "Sconces", rooms: ["bedroom"] },
-  { type: "jutrug", cat: "live", part: "bedroom", sub: "soft", name: "Jute rug", blurb: "Woven field", rooms: ["bedroom", "living"] },
-  { type: "olive", cat: "live", part: "decor", sub: "table", name: "Olive tree", blurb: "Full indoor tree", rooms: ["decor", "living"] },
-  { type: "fiddle", cat: "live", part: "decor", sub: "table", name: "Fiddle leaf", blurb: "Planter", rooms: ["decor"] },
-  { type: "art", cat: "live", part: "decor", sub: "table", name: "Framed art", blurb: "Plain board", rooms: ["decor"] },
-  { type: "mirror", cat: "live", part: "decor", sub: "table", name: "Arch mirror", blurb: "Brass frame", rooms: ["decor", "bedroom"] },
-  { type: "arclamp", cat: "live", part: "lighting", sub: "cove", name: "Arc lamp", blurb: "LightP dome", rooms: ["lighting", "living"] },
-  { type: "globelamp", cat: "live", part: "lighting", sub: "cove", name: "Globe lamp", blurb: "Floor glow", rooms: ["lighting"] },
-  { type: "tablelamp", cat: "live", part: "lighting", sub: "cove", name: "Table lamp", blurb: "Linen drum", rooms: ["lighting", "bedroom"] },
-  { type: "sconce", cat: "live", part: "lighting", sub: "cove", name: "Sconce", blurb: "Wall LightP", rooms: ["lighting"] },
-  { type: "pendant", cat: "live", part: "lighting", sub: "cove", name: "Dome pendant", blurb: "Ceiling drop", rooms: ["lighting", "kitchen"] },
-  { type: "steps", cat: "live", part: "architecture", sub: "span", name: "Platform steps", blurb: "Width, depth, steps", rooms: ["architecture"] },
+  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "Light book spines", rooms: ["living", "bedroom"] },
+  { type: "dining", cat: "live", part: "kitchen", sub: "table", name: "Dining set", blurb: "Table and chairs", rooms: ["kitchen"] },
+  { type: "sideboard", cat: "live", part: "kitchen", sub: "store", name: "Sideboard", blurb: "Console vignette", rooms: ["kitchen", "living"] },
+  { type: "island", cat: "live", part: "kitchen", sub: "table", name: "Kitchen island", blurb: "Shelf, jars, mugs", rooms: ["kitchen"] },
+  { type: "tallcyl", cat: "live", part: "decor", sub: "planter", name: "Tall planter", blurb: "Floor pot, plant_1", rooms: ["decor", "living"] },
+  { type: "bowlplanter", cat: "live", part: "decor", sub: "planter", name: "Bowl planter", blurb: "Wide and low", rooms: ["decor", "living"] },
+  { type: "sqplanter", cat: "live", part: "decor", sub: "planter", name: "Square planter", blurb: "Concrete cube", rooms: ["decor"] },
+  { type: "tablepot", cat: "live", part: "decor", sub: "planter", name: "Table pot", blurb: "Small GrS plant", rooms: ["decor"] },
+  { type: "tvwall", cat: "live", experimental: true, part: "living", sub: "store", name: "Slat TV wall", blurb: "Experimental", rooms: ["living"] },
+  { type: "bed", cat: "live", experimental: true, part: "bedroom", sub: "soft", name: "King bed", blurb: "Experimental", rooms: ["bedroom"] },
+  { type: "nightstand", cat: "live", experimental: true, part: "bedroom", sub: "store", name: "Nightstand", blurb: "Experimental", rooms: ["bedroom"] },
+  { type: "bench", cat: "live", experimental: true, part: "bedroom", sub: "soft", name: "End bench", blurb: "Experimental", rooms: ["bedroom"] },
+  { type: "jutrug", cat: "live", experimental: true, part: "bedroom", sub: "soft", name: "Jute rug", blurb: "Experimental", rooms: ["bedroom", "living"] },
+  { type: "pairvase", cat: "live", experimental: true, part: "decor", sub: "planter", name: "Floor vases", blurb: "Experimental", rooms: ["decor"] },
+  { type: "globelamp", cat: "live", experimental: true, part: "lighting", sub: "cove", name: "Globe lamp", blurb: "Experimental", rooms: ["lighting"] },
+  { type: "tablelamp", cat: "live", experimental: true, part: "lighting", sub: "cove", name: "Table lamp", blurb: "Experimental", rooms: ["lighting"] },
+  { type: "steps", cat: "live", experimental: true, part: "architecture", sub: "span", name: "Platform steps", blurb: "Experimental", rooms: ["architecture"] },
 ];
 
 const HOUSE_LABELS = {
@@ -131,7 +124,7 @@ const SUBCATS = {
   ],
   bathroom: [{ id: "soft", icon: "square", tip: "Rugs" }],
   decor: [
-    { id: "table", icon: "lamp", tip: "Decor" },
+    { id: "planter", icon: "flower-2", tip: "Planters" },
     { id: "soft", icon: "square", tip: "Rugs" },
   ],
 };
@@ -184,12 +177,15 @@ const state = {
   sub: "",
   query: "",
   halfWalls: false,
+  experimental: false,
   sunkenNext: false,
 };
 
 const history = { past: [], future: [] };
 let drag = null;
 let polyPts = [];
+let wallRun = null;
+let wallLabel = null;
 let altDown = false;
 let shiftDown = false;
 let cameraXZ = [7.4, 8.6];
@@ -294,7 +290,7 @@ function setTool(tool, placing = null) {
     select: "Click a room for wall handles. Drag the room to move it with its furniture.",
     "move-room": "Drag a room to move it with its furniture.",
     room: "Drag a rectangle. Hold Shift to force a square.",
-    poly: "Click corners, then double-click to close.",
+    poly: "Drag to draw walls. Snap to the start to close a room. Enter to finish, Esc to cancel.",
     door: "Click a wall to cut a door.",
     "door-glass": "Click a wall to cut a glass door. Widen past 1.25 m for a double.",
     window: "Click a wall to cut a window.",
@@ -410,6 +406,7 @@ function visibleEntries() {
       return false;
     }
     if (state.sub && entry.sub && entry.sub !== state.sub && !q) return false;
+    if (entry.experimental && !state.experimental) return false;
     return true;
   });
 }
@@ -646,7 +643,7 @@ function renderProps() {
   if (item) {
     const names = {
       coffee: "Coffee table",
-      lsofa: "Channel L sofa",
+      lsofa: "Modular sofa",
       atriumsofa: "Atrium sofa",
       armchair: "Bouclé chair",
       sidetable: "Side table",
@@ -772,18 +769,9 @@ function renderProps() {
         refresh();
       }));
     } else {
-      propsBody.appendChild(fieldRange("Width (m)", Number((item.width || fp.w).toFixed(2)), 0.4, item.type === "mezzanine" || item.type === "cove" ? 10 : 6.4, 0.05, (v, commit) => {
-        if (commit) pushHistory();
-        item.width = v;
-        refresh();
-      }));
-      if (item.depth != null || ["bed", "dining", "island", "mezzanine", "cove", "stair", "rug"].includes(item.type)) {
-        propsBody.appendChild(fieldRange("Depth (m)", Number((item.depth || fp.d).toFixed(2)), 0.3, 8, 0.05, (v, commit) => {
-          if (commit) pushHistory();
-          item.depth = v;
-          refresh();
-        }));
-      }
+      const size = document.createElement("p");
+      size.textContent = `Drag the end handles to stretch. ${Number((item.width || fp.w).toFixed(2))} m wide.`;
+      propsBody.appendChild(size);
     }
     if (item.type === "mezzanine") {
       propsBody.appendChild(fieldRange("Curve radius (m)", item.radius || 1.25, 0.6, 2.4, 0.05, (v, commit) => {
@@ -824,9 +812,52 @@ function renderProps() {
         refresh();
       }));
     }
+    if (PLANTER_TYPES.has(item.type)) {
+      const choices = plantsForPot(item.type);
+      propsBody.appendChild(label("Plant"));
+      const select = document.createElement("select");
+      for (const name of choices) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        if ((item.plant || choices[0]) === name) opt.selected = true;
+        select.appendChild(opt);
+      }
+      select.addEventListener("change", () => {
+        pushHistory();
+        item.plant = select.value;
+        refresh();
+      });
+      propsBody.appendChild(select);
+      propsBody.appendChild(fieldRange("Plant scale", item.plantScale ?? 1, 0.15, 1.4, 0.02, (v, commit) => {
+        if (commit) pushHistory();
+        item.plantScale = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Plant height", item.plantHeight ?? 1, 0.15, 1.8, 0.02, (v, commit) => {
+        if (commit) pushHistory();
+        item.plantHeight = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Pot scale", item.potScale ?? 1, 0.7, 1.4, 0.02, (v, commit) => {
+        if (commit) pushHistory();
+        item.potScale = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Plant offset (m)", item.plantOffset ?? 0, -0.08, 0.2, 0.01, (v, commit) => {
+        if (commit) pushHistory();
+        item.plantOffset = v;
+        refresh();
+      }));
+      const note = document.createElement("p");
+      note.textContent = plantSizeUnverified(item.plant) || item.plant !== "plant_1"
+        ? "In-game size unverified until calibrated."
+        : "plant_1 stays unscaled and belongs in this floor planter.";
+      propsBody.appendChild(note);
+    }
     if (item.type === "lsofa") {
       propsBody.appendChild(label("Chaise"));
-      propsBody.appendChild(seg([{ id: "left", label: "Left" }, { id: "right", label: "Right" }], item.chaise || "right", (id) => {
+      propsBody.appendChild(seg([{ id: "none", label: "Straight" }, { id: "left", label: "Left" }, { id: "right", label: "Right" }], item.chaise || "none", (id) => {
         pushHistory();
         item.chaise = id;
         refresh();
@@ -919,7 +950,14 @@ function positionOverlays() {
     itemWidget.hidden = false;
     itemWidget.style.left = `${Math.round(p.x - 58)}px`;
     itemWidget.style.top = `${Math.round(Math.max(86, p.y - 46))}px`;
-    placeCard(p.x + 86, p.y - 36);
+    const fp = itemFootprint(item);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => viewport.project(item.x + sx * fp.w / 2, (item.baseY || 0) + 0.4, item.z + sz * fp.d / 2));
+    const right = Math.max(...corners.map((c) => c.x));
+    const left = Math.min(...corners.map((c) => c.x));
+    const top = Math.min(...corners.map((c) => c.y));
+    const cardW = 260;
+    if (right + cardW + 24 < window.innerWidth) placeCard(right + 16, top);
+    else placeCard(left - cardW - 16, top);
   } else if (room) {
     const pts = roomPoints(room);
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -1099,20 +1137,7 @@ function onPointerDown(ev) {
     return;
   }
   if (state.tool === "poly" && ground) {
-    const pt = snapP(ground);
-    if (ev.detail >= 2 && polyPts.length >= 3) {
-      pushHistory();
-      const room = defaultRoomPoly(polyPts, { level: state.level, baseY: levelY(), height: levelHeight() });
-      state.rooms.push(room);
-      state.selection = { kind: "room", id: room.id };
-      polyPts = [];
-      viewport.setPreview(null);
-      setTool("select");
-      refresh();
-      return;
-    }
-    if (!polyPts.length || dist(polyPts[polyPts.length - 1], pt) > 0.15) polyPts.push(pt);
-    viewport.setPreview(polyPts, false);
+    beginWall(ev, ground);
     return;
   }
   if ((state.tool === "door" || state.tool === "door-glass" || state.tool === "window") && ground) {
@@ -1209,8 +1234,133 @@ function onPointerDown(ev) {
   }
 }
 
+function wallSnap(raw, from) {
+  let pt = altDown ? raw.slice() : [snap(raw[0], 0.25), snap(raw[1], 0.25)];
+  if (from && !altDown) {
+    const dx = pt[0] - from[0];
+    const dz = pt[1] - from[1];
+    const len = Math.hypot(dx, dz);
+    if (len > 0.05) {
+      const ang = Math.atan2(dz, dx);
+      const snapped = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+      if (Math.abs(ang - snapped) < 0.18) {
+        pt = [from[0] + Math.cos(snapped) * len, from[1] + Math.sin(snapped) * len];
+        pt = [snap(pt[0], 0.25), snap(pt[1], 0.25)];
+      }
+    }
+  }
+  let snapAt = null;
+  const targets = [];
+  if (wallRun?.points?.length) targets.push(wallRun.points[0]);
+  for (const room of state.rooms) {
+    if ((room.level || 0) !== state.level) continue;
+    for (const p of room.points || []) targets.push(p);
+  }
+  for (const t of targets) {
+    if (dist(pt, t) < 0.38) {
+      pt = t.slice();
+      snapAt = t;
+      break;
+    }
+  }
+  return { pt, snapAt };
+}
+
+function wallSegments(points, live) {
+  const walls = [];
+  for (let i = 0; i < points.length - 1; i++) walls.push({ a: points[i], b: points[i + 1] });
+  if (live && points.length) walls.push({ a: points[points.length - 1], b: live });
+  return walls;
+}
+
+function showWallPreview(live, snapAt) {
+  const points = wallRun?.points || [];
+  viewport.setBuildPreview({
+    walls: wallSegments(points, live),
+    height: levelHeight(),
+    baseY: levelY(),
+    ghost: true,
+    snap: snapAt,
+  });
+  if (!wallLabel) {
+    wallLabel = document.createElement("div");
+    wallLabel.className = "wall-measure frost";
+    document.querySelector(".app").appendChild(wallLabel);
+  }
+  if (live && points.length) {
+    const a = points[points.length - 1];
+    const len = dist(a, live);
+    const mid = viewport.project((a[0] + live[0]) / 2, levelY() + levelHeight() + 0.15, (a[1] + live[1]) / 2);
+    wallLabel.hidden = false;
+    wallLabel.textContent = `${len.toFixed(2)} m`;
+    wallLabel.style.left = `${Math.round(mid.x)}px`;
+    wallLabel.style.top = `${Math.round(mid.y)}px`;
+  } else if (wallLabel) wallLabel.hidden = true;
+}
+
+function beginWall(ev, ground) {
+  viewport.setOrbitEnabled(false);
+  const from = wallRun?.points?.length ? wallRun.points[wallRun.points.length - 1] : null;
+  const { pt } = wallSnap(ground, from);
+  if (ev.detail >= 2 && wallRun?.points?.length >= 2) {
+    finishWallRun(false);
+    return;
+  }
+  if (!wallRun) wallRun = { points: [pt], live: pt, dragging: true };
+  else wallRun.dragging = true;
+  wallRun.live = pt;
+  showWallPreview(pt, null);
+}
+
+function commitWallPoint(pt, snapAt) {
+  if (!wallRun) return;
+  const last = wallRun.points[wallRun.points.length - 1];
+  if (dist(last, pt) < 0.2) return;
+  wallRun.points.push(pt.slice());
+  const start = wallRun.points[0];
+  if (wallRun.points.length >= 3 && dist(pt, start) < 0.05) {
+    finishWallRun(true);
+    return;
+  }
+  if (snapAt && wallRun.points.length >= 2 && dist(snapAt, start) < 0.05) finishWallRun(true);
+}
+
+function finishWallRun(closed) {
+  if (!wallRun || wallRun.points.length < 2) {
+    wallRun = null;
+    viewport.setBuildPreview(null);
+    if (wallLabel) wallLabel.hidden = true;
+    return;
+  }
+  pushHistory();
+  const extra = { level: state.level, baseY: levelY(), height: levelHeight() };
+  const room = closed && wallRun.points.length >= 3
+    ? defaultRoomPoly(wallRun.points, extra)
+    : defaultWallRun(wallRun.points, extra);
+  state.rooms.push(room);
+  state.selection = { kind: "room", id: room.id };
+  wallRun = null;
+  viewport.setBuildPreview(null);
+  if (wallLabel) wallLabel.hidden = true;
+  setTool("select");
+  refresh();
+}
+
 function onPointerMove(ev) {
   altDown = ev.altKey;
+  if (state.tool === "select" && !drag) {
+    const owner = viewport.hoverAt(ev);
+    viewport.setHover(owner?.kind === "item" || owner?.kind === "room" ? owner.id : null);
+  }
+  if (state.tool === "poly" && wallRun) {
+    const ground = viewport.hitGround(ev);
+    if (ground) {
+      const from = wallRun.points[wallRun.points.length - 1];
+      const { pt, snapAt } = wallSnap(ground, from);
+      wallRun.live = pt;
+      showWallPreview(pt, snapAt);
+    }
+  }
   if (!drag) return;
   const ground = viewport.hitGround(ev);
   if (drag.type === "height" && drag.item) {
@@ -1225,7 +1375,14 @@ function onPointerMove(ev) {
       const side = Math.max(Math.abs(b[0] - drag.start[0]), Math.abs(b[1] - drag.start[1]));
       b = [drag.start[0] + Math.sign(b[0] - drag.start[0] || 1) * side, drag.start[1] + Math.sign(b[1] - drag.start[1] || 1) * side];
     }
-    viewport.setPreview([[drag.start[0], drag.start[1]], [b[0], drag.start[1]], [b[0], b[1]], [drag.start[0], b[1]]], true);
+    const pts = [[drag.start[0], drag.start[1]], [b[0], drag.start[1]], [b[0], b[1]], [drag.start[0], b[1]]];
+    viewport.setBuildPreview({
+      walls: pts.map((p, i) => ({ a: p, b: pts[(i + 1) % 4] })),
+      floor: pts,
+      height: levelHeight(),
+      baseY: levelY(),
+      ghost: true,
+    });
   }
   if (drag.type === "move" && drag.item && drag.start) {
     drag.item.x = snapN(drag.ox + (ground[0] - drag.start[0]));
@@ -1241,7 +1398,15 @@ function onPointerMove(ev) {
     const dir = dirFromYaw(drag.item.yaw || 0);
     const along = (ground[0] - drag.item.x) * dir[0] + (ground[1] - drag.item.z) * dir[1];
     const maxW = ["lsofa", "atriumsofa", "linensofa", "dining", "island", "kitchenrun", "tvwall", "mezzanine"].includes(drag.item.type) ? 6.4 : 4.8;
-    drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, maxW) * 20) / 20;
+    drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, maxW) * 4) / 4;
+    statusEl.textContent = `${drag.item.width.toFixed(2)} m`;
+    refresh();
+  }
+  if (drag.type === "deepen" && drag.item) {
+    const dir = dirFromYaw((drag.item.yaw || 0) + 90);
+    const along = (ground[0] - drag.item.x) * dir[0] + (ground[1] - drag.item.z) * dir[1];
+    drag.item.depth = Math.round(clamp(Math.abs(along) * 2, 0.4, 3.2) * 4) / 4;
+    statusEl.textContent = `${drag.item.depth.toFixed(2)} m`;
     refresh();
   }
   if (drag.type === "wall" && drag.start) {
@@ -1278,6 +1443,12 @@ function onPointerMove(ev) {
 
 function onPointerUp(ev) {
   const ground = viewport.hitGround(ev);
+  if (wallRun?.dragging && state.tool === "poly") {
+    const groundPt = ground ? wallSnap(ground, wallRun.points[wallRun.points.length - 1]) : null;
+    wallRun.dragging = false;
+    if (groundPt) commitWallPoint(groundPt.pt, groundPt.snapAt);
+    if (wallRun) showWallPreview(wallRun.live, null);
+  }
   if ((drag?.type === "room" || drag?.type === "platform") && ground) {
     let end = snapP(ground);
     if (drag.type === "room" && ev.shiftKey) {
@@ -1306,6 +1477,7 @@ function onPointerUp(ev) {
       setTool("select");
     }
     viewport.setPreview(null);
+    viewport.setBuildPreview(null);
     refresh();
   }
   if (drag?.type === "delete-wall" && ground && dist(drag.start, ground) > 0.4) {
@@ -1370,6 +1542,22 @@ document.getElementById("catalogue-search").addEventListener("input", (ev) => {
   renderCatalogue();
 });
 document.getElementById("filter-chip").addEventListener("click", () => document.getElementById("filter-dialog").showModal());
+document.querySelectorAll(".ui-scale button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const ui = btn.dataset.ui;
+    document.documentElement.dataset.ui = ui;
+    localStorage.setItem("roomwright-ui", ui);
+    document.querySelectorAll(".ui-scale button").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+document.documentElement.dataset.ui = localStorage.getItem("roomwright-ui") || "l";
+document.querySelectorAll(".ui-scale button").forEach((b) => b.classList.toggle("active", b.dataset.ui === document.documentElement.dataset.ui));
+document.getElementById("experimental-chip").addEventListener("click", () => {
+  state.experimental = !state.experimental;
+  document.getElementById("experimental-chip").classList.toggle("active", state.experimental);
+  document.getElementById("experimental-chip").textContent = state.experimental ? "Experimental on" : "Experimental";
+  renderCatalogue();
+});
 document.getElementById("filter-dialog").addEventListener("close", () => {
   const picked = document.querySelector('#filter-dialog input[name="filter"]:checked');
   state.cat = picked?.value || "all";
@@ -1452,6 +1640,14 @@ window.addEventListener("keydown", (ev) => {
   } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y") {
     ev.preventDefault();
     redo();
+  } else if (ev.key === "Enter" && state.tool === "poly") {
+    ev.preventDefault();
+    finishWallRun(false);
+  } else if ((ev.key === "Delete" || ev.key === "Backspace") && state.tool === "poly" && wallRun) {
+    ev.preventDefault();
+    wallRun.points.pop();
+    if (!wallRun.points.length) wallRun = null;
+    showWallPreview(wallRun?.live || null, null);
   } else if (ev.key === "Delete" || ev.key === "Backspace") {
     ev.preventDefault();
     deleteSelection();
@@ -1477,7 +1673,11 @@ window.addEventListener("keydown", (ev) => {
     state.snapIndex = (state.snapIndex + 1) % SNAP_STEPS.length;
     refresh();
   } else if (ev.key.toLowerCase() === "e") setTool("eyedrop");
-  else if (ev.key === "Escape") {
+  else if (ev.key === "Escape" && state.tool === "poly" && wallRun) {
+    wallRun = null;
+    viewport.setBuildPreview(null);
+    if (wallLabel) wallLabel.hidden = true;
+  } else if (ev.key === "Escape") {
     setTool("select");
     state.selection = null;
     viewport.clearFocus();

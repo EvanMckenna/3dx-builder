@@ -94,9 +94,17 @@ function gapOf(a, b) {
   return Math.hypot(d[0], d[1], d[2]);
 }
 
+const PLANT_PROPS = new Set([
+  "plant_1", "plant_2", "FernCover01", "FernCover02",
+  "DwarfPalmettoPalm01", "DwarfPalmettoPalm02",
+  "BananaPlantCover01", "BananaPlantCover02",
+  "Bush1", "Bush2", "YoungCoconutPalm01", "FlowerPatch01",
+  "GrS1", "GrS2", "GrS3", "GrS4", "GrS5", "GrS6", "GrS7", "GrS8", "GrS9",
+]);
+
 export function exempt(obj) {
   const n = obj.n || "";
-  return n.startsWith("Light") || n.endsWith("_ph");
+  return n.startsWith("Light") || n.endsWith("_ph") || PLANT_PROPS.has(n);
 }
 
 export function checkPiece(objects) {

@@ -9,7 +9,7 @@ function stripMeta(obj) {
   return next;
 }
 
-export const DEFAULT_AMBIENT = [1.2, 1.0, 0.85, 1.1, 0.7, 0.9, 0.6, 1.0, 0.8, 1.3, 0.9];
+export const DEFAULT_AMBIENT = [1.0, 1.0, 0.9, 1.0, 1.0, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0];
 
 export function buildSceneGroups(state) {
   const groups = [];
@@ -49,12 +49,61 @@ export function buildPickables(state, view = null) {
   return list;
 }
 
+function worldBounds(objects) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  const walk = (nodes) => {
+    for (const obj of nodes || []) {
+      if (obj?.n === "group") walk(obj.objects);
+      else if (obj?.p) {
+        const s = obj.s || [0, 0, 0];
+        const hx = Math.max(Math.abs(s[0] || 0), Math.abs(s[1] || 0)) / 2;
+        min[0] = Math.min(min[0], obj.p[0] - hx);
+        min[1] = Math.min(min[1], obj.p[1]);
+        min[2] = Math.min(min[2], obj.p[2] - hx);
+        max[0] = Math.max(max[0], obj.p[0] + hx);
+        max[1] = Math.max(max[1], obj.p[1] + Math.abs(s[2] || 0));
+        max[2] = Math.max(max[2], obj.p[2] + hx);
+      }
+    }
+  };
+  walk(objects);
+  if (!Number.isFinite(min[0])) return { min: [0, 0, 0], max: [0, 0, 0], center: [0, 0, 0] };
+  return { min, max, center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] };
+}
+
+function respawnInFront(bounds) {
+  const round = (n) => Math.round(n * 1000) / 1000;
+  const x = bounds.center[0];
+  const z = bounds.min[2] - 2.2;
+  return { p: [round(x), round(bounds.min[1]), round(z)], r: round(Math.atan2(bounds.center[0] - x, bounds.center[2] - z)) };
+}
+
+function floatLiteral(n) {
+  if (!Number.isFinite(n)) throw new Error("World export contains a non-finite number.");
+  const text = String(n);
+  return text.includes(".") || /e/i.test(text) ? text : `${text}.0`;
+}
+
+function writeValue(value) {
+  if (value == null) throw new Error("World export contains null.");
+  if (typeof value === "number") return floatLiteral(value);
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (Array.isArray(value)) return `[${value.map(writeValue).join(",")}]`;
+  return `{${Object.keys(value).map((k) => `${JSON.stringify(k)}:${writeValue(value[k])}`).join(",")}}`;
+}
+
+export function serializeWorld(world) {
+  return writeValue(world);
+}
+
 export function exportWorld(state, origin) {
   const groups = buildSceneGroups(state).map((g) => offsetObject(g, origin));
   return {
-    respawn: { p: origin.map((n) => Math.round(n * 1000) / 1000), r: [0, 0, 0] },
+    respawn: respawnInFront(worldBounds(groups)),
     ambient: DEFAULT_AMBIENT.slice(),
-    oceanlevel: -0.5,
+    oceanlevel: 0.0,
     weather: "Sunny",
     valuetype: "float",
     objects: groups,
@@ -69,7 +118,7 @@ export function exportWorld(state, origin) {
 }
 
 export function downloadWorld(world, filename = "room-builder.world") {
-  const blob = new Blob([JSON.stringify(world)], { type: "application/json" });
+  const blob = new Blob([serializeWorld(world)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

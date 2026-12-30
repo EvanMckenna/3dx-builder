@@ -71,6 +71,11 @@
           <button type="button" id="btn-cam-out" class="icon-btn" data-tip="Zoom out"><i data-lucide="zoom-out"></i></button>
           <button type="button" id="btn-cam-reset" class="icon-btn" data-tip="Reset camera"><i data-lucide="focus"></i></button>
         </div>
+        <div class="seg ui-scale" role="group" aria-label="UI scale">
+          <button type="button" data-ui="s">S</button>
+          <button type="button" data-ui="m">M</button>
+          <button type="button" data-ui="l" class="active">L</button>
+        </div>
         <label class="accent-pick" data-tip="Accent colour">
           <span>Accent</span>
           <input id="accent-color" type="color" value="#1f7a74" />
@@ -163,6 +168,7 @@
 
         <div class="tile-wrap">
           <button type="button" class="filter-chip" id="filter-chip">Filter items</button>
+          <button type="button" class="filter-chip experimental-chip" id="experimental-chip">Experimental</button>
           <div class="tile-grid" id="catalogue"></div>
         </div>
       </footer>
