@@ -715,10 +715,12 @@ export function styledLivingRoom(cx = 0, cz = 0, extra = {}) {
     { id: `win-${Math.random().toString(36).slice(2, 7)}`, kind: "window", wallIndex: 2, t: 0.5, width: 1.6, height: 1.25, sill: 0.9 },
   );
   const items = [
-    { ...defaultItem("rug", cx + 0.15, cz + 0.15), width: 2.6, depth: 1.8, baseY: extra.baseY || 0 },
-    { ...defaultItem("sofa", cx + 0.1, cz + 1.35), yaw: 180, width: 2.3, livedIn: 5, baseY: extra.baseY || 0 },
-    { ...defaultItem("coffee", cx + 0.1, cz + 0.15), livedIn: 5, baseY: extra.baseY || 0 },
-    { ...defaultItem("bookshelf", cx - 2.55, cz - 0.2), yaw: 90, width: 1.3, livedIn: 4, baseY: extra.baseY || 0 },
+    { ...defaultItem("rug", cx + 0.1, cz + 0.05), width: 2.8, depth: 2.0, baseY: extra.baseY || 0 },
+    { ...defaultItem("lsofa", cx - 0.15, cz + 1.15), yaw: 0, width: 3.08, livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
+    { ...defaultItem("coffee", cx + 0.05, cz - 0.05), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
+    { ...defaultItem("bookshelf", cx - 2.45, cz - 0.15), yaw: 90, width: 1.3, livedIn: 4, seed: 5, baseY: extra.baseY || 0 },
+    { ...defaultItem("globelamp", cx + 2.15, cz + 1.35), baseY: extra.baseY || 0 },
+    { ...defaultItem("olive", cx + 2.2, cz - 1.35), baseY: extra.baseY || 0 },
   ];
   return { room, items };
 }

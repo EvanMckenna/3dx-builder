@@ -194,6 +194,7 @@ let altDown = false;
 let shiftDown = false;
 let cameraXZ = [7.4, 8.6];
 let refreshQueued = false;
+let lastFocusId = null;
 
 function snapStep() {
   return SNAP_STEPS[state.snapIndex];
@@ -339,6 +340,14 @@ function refresh() {
   lotEl.textContent = lotLabel();
   renderProps();
   positionOverlays();
+  const focused = selectedItem();
+  if (focused && focused.id !== lastFocusId) {
+    viewport.focusItem(focused, Math.max(itemFootprint(focused).w, itemFootprint(focused).d, 1.1));
+    lastFocusId = focused.id;
+  } else if (!focused && lastFocusId) {
+    viewport.clearFocus();
+    lastFocusId = null;
+  }
   saveProject();
 }
 
@@ -1369,6 +1378,7 @@ document.getElementById("filter-dialog").addEventListener("close", () => {
 });
 document.getElementById("float-card-close").addEventListener("click", () => {
   state.selection = null;
+  viewport.clearFocus();
   refresh();
 });
 document.getElementById("btn-item-rot-l").addEventListener("click", () => rotateSelected(-45));

@@ -114,41 +114,71 @@ function channelSofa(item, leather) {
   const flip = item.chaise === "left" ? -1 : 1;
   const high = highOf(item);
   const pitch = 0.28;
-  const arm = 0.3;
+  const ch = 0.306;
   const body = leather ? [0.72, 0.68, 0.64] : MAUVE;
   const hi = leather ? [0.78, 0.74, 0.7] : MAUVE_HI;
   const lo = leather ? [0.66, 0.62, 0.58] : MAUVE_LO;
+  const seam = leather ? [0.58, 0.54, 0.5] : [0.54, 0.44, 0.46];
   const mat = leather ? MAT.leather : MAT.fabric;
-  const depth = leather ? clamp(item.depth || 1.28, 1.05, 1.5) : 1.05;
   const chaise = !leather;
-  const n = Math.max(4, Math.round((width - arm * 2) / pitch));
-  const used = n * pitch;
-  const x0 = -used / 2;
+  const n = Math.max(6, Math.round(width / pitch));
+  const used = (n - 1) * pitch;
+  const xs = [];
+  for (let i = 0; i < n; i++) xs.push(-used / 2 + i * pitch);
+  const zOff = chaise ? -0.72 : -0.42;
+  const yBase = 0.045;
+  const seatN = chaise ? Math.max(4, n - 5) : n - 2;
+  const chaiseStart = seatN + 1;
 
-  h.box(0, 0.01, 0.02, used + 0.1, depth - 0.16, 0.04, WALNUT, MAT.walnut);
-  h.boxCh(0, 0.05, -depth / 2 + 0.16, used + 0.16, 0.22, 0.58, lo, mat);
+  h.box(0, 0.01, 0.52 + zOff, used - 0.1, 0.82, 0.04, WALNUT, MAT.walnut);
+  if (chaise) h.box(flip * (used / 2 - pitch * 1.4), 0.01, 1.24 + zOff, pitch * 3.1, 0.54, 0.04, WALNUT, MAT.walnut);
+  h.boxCh(0, yBase + 0.03, 0.16 + zOff, used + 0.2, 0.2, 0.58, seam, mat);
+  h.boxCh(-used * 0.15, yBase + 0.03, 0.65 + zOff, used * 0.55, 0.66, 0.3, seam, mat);
 
   for (let i = 0; i < n; i++) {
-    const cx = x0 + pitch * (i + 0.5);
-    h.soft(cx, 0.045, -depth / 2 + 0.16, pitch + 0.02, 0.32, 0.68, body, mat);
-    if (high) h.soft(cx, 0.34, -depth / 2 + 0.28, pitch, 0.18, 0.32, hi, mat);
-    h.soft(cx, 0.045, 0.08, pitch + 0.02, depth - 0.28, 0.2, lo, mat);
-    h.soft(cx, 0.22, 0.08, pitch + 0.015, depth - 0.3, 0.2, hi, mat);
-    if (high) h.soft(cx, 0.38, 0.06, pitch - 0.02, depth - 0.38, 0.05, hi, mat);
+    const cx = xs[i];
+    h.soft(cx, yBase, 0.16 + zOff, ch, 0.33, 0.685, body, mat);
+    if (high && i >= 1) h.tilted("BoxSoft1", [cx, 0.535, 0.28 + zOff], ch * 0.99, 0.175, 0.38, hi, mat, 280, 0, 0);
+    if (high) h.soft(cx, yBase, 0.095 + zOff, ch * 0.99, 0.19, 0.31, lo, mat);
   }
-  for (const cz of [-0.22, 0.08, 0.36]) {
-    h.soft(-used / 2 - 0.02, 0.045, cz, 0.3, 0.28, 0.58, body, mat);
+  const armX = flip > 0 ? xs[0] : xs[n - 1];
+  for (const cz of [0.41, 0.67, 0.93]) {
+    if (high) {
+      h.soft(armX, yBase, cz + zOff, ch, 0.288, 0.305, lo, mat);
+      h.soft(armX, 0.325, cz + zOff, ch, 0.288, 0.315, body, mat);
+    } else {
+      h.soft(armX, yBase, cz + zOff, ch, 0.288, 0.595, body, mat);
+    }
+  }
+  for (let i = 1; i <= seatN; i++) {
+    const cx = xs[i];
+    if (high) {
+      h.soft(cx, yBase, 0.68 + zOff, ch, 0.81, 0.2, lo, mat);
+      h.soft(cx, 0.22, 0.68 + zOff, ch, 0.81, 0.205, hi, mat);
+      h.soft(cx, 0.375, 0.68 + zOff, ch * 0.94, 0.74, 0.062, hi, mat);
+      h.soft(cx, 0.225, 1.03 + zOff, ch * 0.99, 0.13, 0.185, body, mat);
+    } else {
+      h.soft(cx, yBase, 0.68 + zOff, ch, 0.82, 0.388, hi, mat);
+    }
   }
   if (chaise) {
-    const cx = flip * (used / 2 - pitch);
-    h.box(cx, 0.01, 0.62, pitch * 2.2, 0.7, 0.04, WALNUT, MAT.walnut);
-    for (let i = 0; i < 3; i++) {
-      const x = cx + flip * (i - 1) * pitch;
-      h.soft(x, 0.045, 0.7, pitch + 0.02, 0.7, 0.38, hi, mat);
+    for (let i = chaiseStart; i < n; i++) {
+      const cx = flip > 0 ? xs[i] : xs[n - 1 - i];
+      if (high) {
+        h.soft(cx, yBase, 0.62 + zOff, ch, 0.698, 0.2, lo, mat);
+        h.soft(cx, 0.22, 0.62 + zOff, ch, 0.698, 0.205, hi, mat);
+        h.soft(cx, yBase, 1.3 + zOff, ch, 0.698, 0.2, lo, mat);
+        h.soft(cx, 0.22, 1.3 + zOff, ch, 0.698, 0.205, hi, mat);
+        h.soft(cx, 0.225, 1.59 + zOff, ch * 0.99, 0.13, 0.185, body, mat);
+      } else {
+        h.soft(cx, yBase, 0.62 + zOff, ch, 0.698, 0.388, hi, mat);
+        h.soft(cx, yBase, 1.3 + zOff, ch, 0.698, 0.388, hi, mat);
+      }
     }
-    h.trigger("sofa_ph", cx, 0.06, 0.7, flip > 0 ? 180 : 0);
+    const chaiseX = flip * (used / 2 - pitch * 1.5);
+    h.trigger("sofa_ph", chaiseX, 0.06, 0.96 + zOff, flip > 0 ? 180 : 0);
   }
-  h.trigger("sofa_ph", 0, 0.06, 0.08, 270);
+  h.trigger("sofa_ph", -flip * 0.2, 0.06, 0.68 + zOff, 270);
   return finish(h, item);
 }
 
@@ -228,13 +258,20 @@ function coffeeTable(item) {
   const slab = 0.12;
   const top = 0.37;
   const sb = top - slab;
-  h.boxCh(0, sb, 0, W, D, slab, MARBLE, item.material === MAT.marble ? MAT.marble : MAT.marble);
-  const bw = W * 0.34;
-  const bcx = -W / 2 + bw / 2 + 0.02;
-  h.boxCh(bcx, 0, 0, bw, D - 0.12, sb, BRASS, MAT.copper);
-  h.box(bcx + bw / 2 + W * 0.18, 0, 0, W * 0.42, D - 0.16, 0.05, [0.4, 0.38, 0.36], MAT.metalAlt);
-  h.boxCh(W / 2 - 0.08, 0.03, 0, 0.08, D - 0.16, sb - 0.03, [0.4, 0.38, 0.36], MAT.metalAlt);
-  if (high) h.box(bcx, sb - 0.01, 0, bw - 0.04, D - 0.16, 0.02, [0.62, 0.5, 0.32], MAT.copper);
+  h.boxCh(0, sb, 0, W, D, slab, [0.97, 0.96, 0.94], MAT.marble);
+  const bx0 = -W / 2 + 0.02;
+  const bx1 = bx0 + W * 0.35;
+  const bcx = (bx0 + bx1) / 2;
+  const bw = bx1 - bx0;
+  if (high) {
+    h.boxCh(bcx, 0, 0, bw - 0.05, D - 0.2, 0.02, [0.62, 0.5, 0.32], MAT.copper);
+    h.boxCh(bcx, 0.02, 0, bw, D - 0.12, sb - 0.03, BRASS, MAT.copper);
+    h.box(bcx, sb - 0.012, 0, bw - 0.03, D - 0.15, 0.02, [0.62, 0.5, 0.32], MAT.copper);
+  } else {
+    h.boxCh(bcx, 0, 0, bw, D - 0.12, sb, BRASS, MAT.copper);
+  }
+  h.box(W * 0.16, 0, 0, W * 0.58, D - 0.16, 0.04, [0.42, 0.4, 0.38], MAT.metalAlt);
+  h.boxCh(W / 2 - 0.08, 0.03, 0, 0.05, D - 0.16, sb - 0.03, [0.42, 0.4, 0.38], MAT.metalAlt);
   return finish(h, item);
 }
 

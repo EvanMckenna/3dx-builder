@@ -59,9 +59,10 @@ function vaseStems(h, x, y, z, scale = 1) {
   ];
   for (const [dx, dz, len] of stems) {
     const L = len * scale;
-    h.box(x + dx * scale, y + vh - 0.04, z + dz * scale, 0.022, 0.022, L, WALNUT, MAT.walnut);
-    h.sphere(x + dx * scale, y + vh + L - 0.06, z + dz * scale, 0.07 * scale, 0.07 * scale, 0.055 * scale, BLOSSOM, MAT.plaster);
-    h.sphere(x + dx * scale + 0.025, y + vh + L - 0.09, z + dz * scale, 0.05 * scale, 0.05 * scale, 0.04 * scale, BLOSSOM, MAT.plaster);
+    h.box(x + dx * scale, y + vh - 0.06, z + dz * scale, 0.024, 0.024, L, WALNUT, MAT.walnut);
+    h.sphere(x + dx * scale, y + vh + L - 0.08, z + dz * scale, 0.09 * scale, 0.09 * scale, 0.07 * scale, BLOSSOM, MAT.plaster);
+    h.sphere(x + dx * scale + 0.03, y + vh + L - 0.12, z + dz * scale, 0.06 * scale, 0.06 * scale, 0.05 * scale, BLOSSOM, MAT.plaster);
+    h.sphere(x + dx * scale - 0.025, y + vh + L - 0.1, z + dz * scale + 0.02, 0.055 * scale, 0.055 * scale, 0.045 * scale, BLOSSOM, MAT.plaster);
   }
 }
 
@@ -140,17 +141,17 @@ function occupy(slots, x, z, r) {
 
 function placeKind(h, kind, x, y, z, rand, pal, scale) {
   const col = pick(rand, pal);
-  if (kind === "books") book(h, x, y, z, 0.22 * scale, 0.16 * scale, 0.028, col, rand() * 16 - 8);
+  if (kind === "books") book(h, x, y, z, 0.24, 0.17, 0.03, col, rand() * 12 - 6);
   else if (kind === "stack") {
-    book(h, x, y, z, 0.24 * scale, 0.18 * scale, 0.03, col, 4);
-    book(h, x + 0.01, y + 0.03, z, 0.22 * scale, 0.16 * scale, 0.026, pick(rand, pal), -3);
-    bowl(h, x, y + 0.056, z, 0.14 * scale);
+    book(h, x, y, z, 0.24, 0.17, 0.032, col, 4);
+    book(h, x + 0.01, y + 0.032, z, 0.22, 0.16, 0.028, pick(rand, pal), -3);
+    book(h, x - 0.005, y + 0.06, z, 0.2, 0.15, 0.026, pick(rand, pal), 2);
   } else if (kind === "tray") {
-    tray(h, x, y, z, 0.32 * scale);
-    candle(h, x - 0.06, y + 0.022, z + 0.04, 0.06, 0.08);
-  } else if (kind === "candle") candle(h, x, y, z);
-  else if (kind === "bowl") bowl(h, x, y, z, 0.2 * scale);
-  else if (kind === "vase" || kind === "stems") vaseStems(h, x, y, z, 0.9 * scale);
+    tray(h, x, y, z, 0.4);
+    candle(h, x - 0.08, y + 0.022, z + 0.06, 0.07, 0.1);
+  } else if (kind === "candle") candle(h, x, y, z, 0.075, 0.11);
+  else if (kind === "bowl") bowl(h, x, y, z, 0.24);
+  else if (kind === "vase" || kind === "stems") vaseStems(h, x, y, z, 1.15);
   else if (kind === "plant") plant(h, x, y, z, scale);
   else if (kind === "cup") cup(h, x, y, z);
   else if (kind === "scatter") {
@@ -224,7 +225,28 @@ export function addLivedIn(h, item, fp) {
     }
   }
 
-  const count = poolName === "dining" ? Math.max(0, level - 2) : level;
+  if (poolName === "table") {
+    const top = surf.y;
+    const plan = [
+      ["stack", -0.38, 0.08],
+      ["books", -0.34, -0.16],
+      ["tray", 0.28, 0.04],
+      ["candle", 0.16, 0.12],
+      ["vase", -0.02, -0.22],
+      ["bowl", -0.08, 0.16],
+      ["cup", 0.08, -0.18],
+      ["plant", 0.42, 0.16],
+      ["candle", -0.12, -0.2],
+      ["books", 0.02, 0.2],
+    ];
+    const n = Math.min(plan.length, level * 2);
+    for (let i = 0; i < n; i++) {
+      const [kind, x, z] = plan[i];
+      placeKind(h, kind, x, top, z, rand, pal, 1);
+    }
+  }
+
+  const count = poolName === "table" || poolName === "dining" ? 0 : level * 2;
   for (let i = 0; i < count; i++) {
     const kind = pool[(Math.floor(rand() * pool.length) + i) % pool.length];
     let placed = false;
@@ -249,6 +271,7 @@ export function addLivedIn(h, item, fp) {
   for (let i = start; i < h.objs.length; i++) {
     h.objs[i]._acc = true;
     h.objs[i]._level = level;
+    h.objs[i]._drop = i - start;
   }
   return h.objs.length - start;
 }

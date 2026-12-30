@@ -4,12 +4,84 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { poseFromObject, dirFromYaw } from "./transform.js";
+import { poseFromObject, dirFromYaw, applyEuler } from "./transform.js";
 import { viewColor, shade } from "./materials.js";
 import { itemFootprint, roomWalls, roomPoints, outwardNormal } from "./generate.js";
 import { ensureCCW } from "./geom.js";
 
 const GREY = 0x9aa3a0;
+
+function spow(val, exp) {
+  return Math.sign(val) * Math.abs(val) ** exp;
+}
+
+/** Rounded pillow in a unit cube, Y up, matching the hero preview superellipsoids. */
+function makePillow(eY, eXZ, nu, nv) {
+  const verts = [];
+  const norms = [];
+  const uvs = [];
+  const idx = [];
+  const rows = [];
+  for (let iv = 0; iv <= nv; iv++) {
+    const v = -Math.PI / 2 + (Math.PI * iv) / nv;
+    const row = [];
+    const cv = Math.cos(v);
+    const sv = Math.sin(v);
+    const y = 0.5 * spow(sv, eY);
+    const r = spow(cv, eY);
+    for (let iu = 0; iu <= nu; iu++) {
+      const u = -Math.PI + (Math.PI * 2 * iu) / nu;
+      const x = 0.5 * r * spow(Math.cos(u), eXZ);
+      const z = 0.5 * r * spow(Math.sin(u), eXZ);
+      row.push(verts.length / 3);
+      verts.push(x, y, z);
+      const nx = x;
+      const ny = y * (eXZ / Math.max(0.15, eY));
+      const nz = z;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      norms.push(nx / len, ny / len, nz / len);
+      uvs.push(iu / nu, iv / nv);
+    }
+    rows.push(row);
+  }
+  for (let iv = 0; iv < nv; iv++) {
+    for (let iu = 0; iu < nu; iu++) {
+      const a = rows[iv][iu];
+      const b = rows[iv][iu + 1];
+      const c = rows[iv + 1][iu];
+      const d = rows[iv + 1][iu + 1];
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norms, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function marbleTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#f3f0ea";
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "rgba(168, 160, 150, 0.28)";
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) {
+    g.beginPath();
+    g.moveTo(0, 30 + i * 32);
+    for (let x = 0; x <= 256; x += 16) g.lineTo(x, 30 + i * 32 + Math.sin(x * 0.04 + i) * 10);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function skyTexture() {
   const c = document.createElement("canvas");
@@ -79,6 +151,13 @@ export function createViewport(canvas, handlers = {}) {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  const contact = new THREE.Mesh(
+    new THREE.CircleGeometry(8, 48),
+    new THREE.MeshBasicMaterial({ color: 0x3a342c, transparent: true, opacity: 0.16, depthWrite: false }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.004;
+  scene.add(contact);
 
   const grid = new THREE.GridHelper(40, 40, 0x8b978e, 0xa7b1aa);
   grid.position.y = 0.003;
@@ -93,7 +172,7 @@ export function createViewport(canvas, handlers = {}) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.18, 0.6, 0.82);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.78);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -102,8 +181,12 @@ export function createViewport(canvas, handlers = {}) {
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 18);
-  const sphGeo = new THREE.SphereGeometry(0.5, 18, 12);
+  const boxChGeo = makePillow(0.18, 0.18, 16, 10);
+  const softGeo = makePillow(0.42, 0.42, 18, 12);
+  const sofaGeo = makePillow(0.62, 0.52, 18, 12);
+  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
+  const sphGeo = new THREE.SphereGeometry(0.5, 24, 16);
+  const marbleMap = marbleTexture();
 
   let pickables = [];
   let handles = [];
@@ -114,6 +197,8 @@ export function createViewport(canvas, handlers = {}) {
   let focus = null;
   let dimAmount = 0;
   let dimTarget = 0;
+  let camTween = null;
+  let savedCam = null;
 
   function resize() {
     const w = canvas.clientWidth;
@@ -194,7 +279,7 @@ export function createViewport(canvas, handlers = {}) {
         roughness: 0.3,
       });
     }
-    let hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift);
+    let hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift * 0.25);
     if (obj.c && obj.c.length === 3) {
       const r = Math.round(((hex >> 16) & 255) * obj.c[0]);
       const g = Math.round(((hex >> 8) & 255) * obj.c[1]);
@@ -204,16 +289,42 @@ export function createViewport(canvas, handlers = {}) {
     const glass = obj.m === "GlassClear" || obj.m === "GlassRefrThin";
     const glow = obj.m === "Illum FLAT";
     const wood = obj.m && /Wood|wood/.test(obj.m);
-    const fabric = obj.m && /Fabric|Blanket|Leather/.test(obj.m);
+    const fabric = obj.m && /Fabric|Blanket/.test(obj.m);
+    const leather = obj.m && /Leather/.test(obj.m);
+    const metal = obj.m && /metal|Metal/.test(obj.m);
+    const marble = obj.m && /Marble/.test(obj.m);
+    if (glass) {
+      return new THREE.MeshPhysicalMaterial({
+        color: hex,
+        roughness: 0.06,
+        metalness: 0,
+        transmission: 0.72,
+        thickness: 0.04,
+        transparent: true,
+        opacity: 0.55,
+      });
+    }
     return new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: glass ? 0.08 : glow ? 0.35 : fabric ? 0.88 : wood ? 0.62 : 0.74,
-      metalness: obj.m && /metal|Metal/.test(obj.m) ? 0.55 : 0.03,
-      transparent: glass,
-      opacity: glass ? 0.34 : 1,
+      map: marble ? marbleMap : null,
+      roughness: glow ? 0.32 : fabric ? 0.92 : leather ? 0.48 : metal ? 0.28 : marble ? 0.22 : wood ? 0.58 : 0.7,
+      metalness: metal ? 0.86 : marble ? 0.04 : 0.02,
       emissive: glow ? 0xffe2a0 : 0x000000,
-      emissiveIntensity: glow ? 1.4 : 0,
+      emissiveIntensity: glow ? 1.8 : 0,
     });
+  }
+
+  function orientMesh(mesh, pose) {
+    const r = pose.r || [270, pose.yaw || 0, 0];
+    const xAxis = applyEuler([1, 0, 0], r);
+    const yAxis = applyEuler([0, 0, 1], r);
+    const zAxis = applyEuler([0, 1, 0], r);
+    const basis = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(xAxis[0], xAxis[1], xAxis[2]),
+      new THREE.Vector3(yAxis[0], yAxis[1], yAxis[2]),
+      new THREE.Vector3(zAxis[0], zAxis[1], zAxis[2]),
+    );
+    mesh.quaternion.setFromRotationMatrix(basis);
   }
 
   function addObjectMesh(obj, owner, grey, index) {
@@ -226,18 +337,19 @@ export function createViewport(canvas, handlers = {}) {
       mesh = new THREE.Mesh(sphGeo, materialFor(obj, grey, 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     } else {
-      mesh = new THREE.Mesh(boxGeo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
+      const geo = obj.n === "Sofa2" ? sofaGeo : obj.n === "BoxSoft1" ? softGeo : obj.n === "BoxCh" ? boxChGeo : boxGeo;
+      mesh = new THREE.Mesh(geo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     }
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
-    mesh.rotation.order = "YXZ";
-    mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
+    orientMesh(mesh, pose);
     mesh.castShadow = obj.n !== "sofa_ph";
     mesh.receiveShadow = true;
     mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
     if (obj._acc && animateAcc) {
-      mesh.position.y += 0.08;
-      mesh.userData.drop = { from: mesh.position.y, to: mesh.position.y - 0.08, t0: performance.now() };
+      const delay = (obj._drop || 0) * 45;
+      mesh.position.y += 0.1;
+      mesh.userData.drop = { from: mesh.position.y, to: mesh.position.y - 0.1, t0: performance.now() + delay };
     }
     content.add(mesh);
     if (!grey) pickables.push(mesh);
@@ -356,7 +468,13 @@ export function createViewport(canvas, handlers = {}) {
         mat.color && mat.userData.baseColor == null && (mat.userData.baseColor = mat.color.clone());
         if (mat.userData.baseColor) {
           mat.color.copy(mat.userData.baseColor);
-          if (!on) mat.color.multiplyScalar(1 - dimAmount * 0.45);
+          if (!on) {
+            const grey = (mat.color.r + mat.color.g + mat.color.b) / 3;
+            mat.color.r += (grey - mat.color.r) * dimAmount * 0.7;
+            mat.color.g += (grey - mat.color.g) * dimAmount * 0.7;
+            mat.color.b += (grey - mat.color.b) * dimAmount * 0.7;
+            mat.color.multiplyScalar(1 - dimAmount * 0.28);
+          }
         }
       }
     });
@@ -389,14 +507,25 @@ export function createViewport(canvas, handlers = {}) {
     content.traverse((mesh) => {
       const drop = mesh.userData?.drop;
       if (!drop) return;
-      const u = Math.min(1, (now - drop.t0) / 280);
+      if (now < drop.t0) {
+        mesh.position.y = drop.from;
+        return;
+      }
+      const u = Math.min(1, (now - drop.t0) / 250);
       const e = 1 - Math.pow(1 - u, 3);
-      mesh.position.y = drop.from + (drop.to - drop.from) * e;
-      if (u >= 1) delete mesh.userData.drop;
+      const settle = u > 0.72 ? Math.sin((u - 0.72) * Math.PI) * 0.012 : 0;
+      mesh.position.y = drop.from + (drop.to - drop.from) * e + settle;
+      if (u >= 1) {
+        mesh.position.y = drop.to;
+        delete mesh.userData.drop;
+      }
     });
-    if (focus) {
-      camera.position.lerp(focus.pos, 0.12);
-      controls.target.lerp(focus.target, 0.14);
+    if (camTween) {
+      const u = Math.min(1, (now - camTween.t0) / 600);
+      const e = u * u * (3 - 2 * u);
+      camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+      controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+      if (u >= 1) camTween = null;
     }
     dimAmount += (dimTarget - dimAmount) * 0.08;
     if (Math.abs(dimTarget - dimAmount) > 0.002 || dimAmount > 0.01) applyDim();
@@ -466,24 +595,41 @@ export function createViewport(canvas, handlers = {}) {
     },
     focusItem(item, span = 1.6) {
       if (!item) {
-        focus = null;
-        dimTarget = 0;
+        this.clearFocus();
         return;
       }
-      const target = new THREE.Vector3(item.x, 0.45 + (item.elev || 0) + (item.baseY || 0), item.z);
-      const dist = Math.max(2.8, span * 2.15);
+      if (!savedCam) {
+        savedCam = { pos: camera.position.clone(), target: controls.target.clone() };
+      }
+      const target = new THREE.Vector3(item.x, 0.42 + (item.elev || 0) + (item.baseY || 0), item.z);
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const dist = Math.max(1.15, (span * 0.92) / Math.tan(fov / 2));
       const dir = camera.position.clone().sub(controls.target).normalize();
-      if (dir.lengthSq() < 0.01) dir.set(0.6, 0.55, 0.7).normalize();
-      focus = {
-        id: item.id,
-        target,
-        pos: target.clone().add(dir.multiplyScalar(dist)),
+      if (dir.lengthSq() < 0.01) dir.set(0.55, 0.42, 0.72).normalize();
+      const pos = target.clone().add(dir.multiplyScalar(dist));
+      focus = { id: item.id, target, pos };
+      camTween = {
+        t0: performance.now(),
+        fromPos: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+        toPos: pos,
+        toTarget: target,
       };
-      dimTarget = 0.55;
+      dimTarget = 0.62;
     },
     clearFocus() {
       focus = null;
       dimTarget = 0;
+      if (savedCam) {
+        camTween = {
+          t0: performance.now(),
+          fromPos: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+          toPos: savedCam.pos.clone(),
+          toTarget: savedCam.target.clone(),
+        };
+        savedCam = null;
+      }
     },
     setAnimateAccessories(on) {
       animateAcc = !!on;
