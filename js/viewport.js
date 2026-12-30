@@ -11,54 +11,60 @@ import { ensureCCW } from "./geom.js";
 
 const GREY = 0x9aa3a0;
 
-function spow(val, exp) {
-  return Math.sign(val) * Math.abs(val) ** exp;
+const geoCache = new Map();
+
+/** Box with flat faces. radius 0 is a hard box; otherwise edges are rounded, faces stay flat. */
+function makeFacedBox(sx, sy, sz, radius, crown = 0) {
+  const hx = sx / 2;
+  const hy = sy / 2;
+  const hz = sz / 2;
+  const r = Math.max(0, Math.min(radius, hx * 0.45, hy * 0.45, hz * 0.45));
+  const geo = new THREE.BoxGeometry(sx, sy, sz, r > 0.001 ? 6 : 1, r > 0.001 ? 4 : 1, r > 0.001 ? 6 : 1);
+  if (r <= 0.001 && crown <= 0) return geo;
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ax = Math.abs(x);
+    const ay = Math.abs(y);
+    const az = Math.abs(z);
+    const ix = hx - r;
+    const iy = hy - r;
+    const iz = hz - r;
+    if (r > 0.001 && (ax > ix || ay > iy || az > iz)) {
+      const cx = Math.max(-ix, Math.min(ix, x));
+      const cy = Math.max(-iy, Math.min(iy, y));
+      const cz = Math.max(-iz, Math.min(iz, z));
+      let dx = x - cx;
+      let dy = y - cy;
+      let dz = z - cz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      x = cx + (dx / len) * r;
+      y = cy + (dy / len) * r;
+      z = cz + (dz / len) * r;
+    }
+    if (crown > 0 && y > hy * 0.35) {
+      const u = 1 - (x / hx) ** 2;
+      const v = 1 - (z / hz) ** 2;
+      y += crown * Math.max(0, u) * Math.max(0, v) * ((y - hy * 0.35) / (hy * 0.65));
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
-/** Rounded pillow in a unit cube, Y up, matching the hero preview superellipsoids. */
-function makePillow(eY, eXZ, nu, nv) {
-  const verts = [];
-  const norms = [];
-  const uvs = [];
-  const idx = [];
-  const rows = [];
-  for (let iv = 0; iv <= nv; iv++) {
-    const v = -Math.PI / 2 + (Math.PI * iv) / nv;
-    const row = [];
-    const cv = Math.cos(v);
-    const sv = Math.sin(v);
-    const y = 0.5 * spow(sv, eY);
-    const r = spow(cv, eY);
-    for (let iu = 0; iu <= nu; iu++) {
-      const u = -Math.PI + (Math.PI * 2 * iu) / nu;
-      const x = 0.5 * r * spow(Math.cos(u), eXZ);
-      const z = 0.5 * r * spow(Math.sin(u), eXZ);
-      row.push(verts.length / 3);
-      verts.push(x, y, z);
-      const nx = x;
-      const ny = y * (eXZ / Math.max(0.15, eY));
-      const nz = z;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      norms.push(nx / len, ny / len, nz / len);
-      uvs.push(iu / nu, iv / nv);
-    }
-    rows.push(row);
-  }
-  for (let iv = 0; iv < nv; iv++) {
-    for (let iu = 0; iu < nu; iu++) {
-      const a = rows[iv][iu];
-      const b = rows[iv][iu + 1];
-      const c = rows[iv + 1][iu];
-      const d = rows[iv + 1][iu + 1];
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norms, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
+function shapedGeo(kind, sx, sy, sz) {
+  const key = `${kind}:${sx.toFixed(3)}:${sy.toFixed(3)}:${sz.toFixed(3)}`;
+  if (geoCache.has(key)) return geoCache.get(key);
+  const minDim = Math.min(sx, sy, sz);
+  let geo;
+  if (kind === "BoxCh") geo = makeFacedBox(sx, sy, sz, Math.min(0.018, minDim * 0.22));
+  else if (kind === "BoxSoft1") geo = makeFacedBox(sx, sy, sz, minDim * 0.18);
+  else if (kind === "Sofa2") geo = makeFacedBox(sx, sy, sz, minDim * 0.22, sy * 0.08);
+  else geo = makeFacedBox(sx, sy, sz, 0);
+  geoCache.set(key, geo);
   return geo;
 }
 
@@ -181,9 +187,6 @@ export function createViewport(canvas, handlers = {}) {
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const boxChGeo = makePillow(0.18, 0.18, 16, 10);
-  const softGeo = makePillow(0.42, 0.42, 18, 12);
-  const sofaGeo = makePillow(0.62, 0.52, 18, 12);
   const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
   const sphGeo = new THREE.SphereGeometry(0.5, 24, 16);
   const marbleMap = marbleTexture();
@@ -304,11 +307,20 @@ export function createViewport(canvas, handlers = {}) {
         opacity: 0.55,
       });
     }
+    if (marble) {
+      return new THREE.MeshPhysicalMaterial({
+        color: hex,
+        map: marbleMap,
+        roughness: 0.12,
+        metalness: 0.02,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.08,
+      });
+    }
     return new THREE.MeshStandardMaterial({
       color: hex,
-      map: marble ? marbleMap : null,
-      roughness: glow ? 0.32 : fabric ? 0.92 : leather ? 0.48 : metal ? 0.28 : marble ? 0.22 : wood ? 0.58 : 0.7,
-      metalness: metal ? 0.86 : marble ? 0.04 : 0.02,
+      roughness: glow ? 0.32 : fabric ? 0.92 : leather ? 0.48 : metal ? 0.28 : wood ? 0.58 : 0.7,
+      metalness: metal ? 0.86 : 0.02,
       emissive: glow ? 0xffe2a0 : 0x000000,
       emissiveIntensity: glow ? 1.8 : 0,
     });
@@ -337,9 +349,8 @@ export function createViewport(canvas, handlers = {}) {
       mesh = new THREE.Mesh(sphGeo, materialFor(obj, grey, 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     } else {
-      const geo = obj.n === "Sofa2" ? sofaGeo : obj.n === "BoxSoft1" ? softGeo : obj.n === "BoxCh" ? boxChGeo : boxGeo;
+      const geo = shapedGeo(obj.n, pose.size[0], pose.size[2], pose.size[1]);
       mesh = new THREE.Mesh(geo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
-      mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     }
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
     orientMesh(mesh, pose);
@@ -417,13 +428,13 @@ export function createViewport(canvas, handlers = {}) {
       edges.rotation.y = THREE.MathUtils.degToRad(item.yaw || 0);
       overlay.add(edges);
 
-      if (item.type !== "rug") {
+      if (item.type !== "rug" && !focus) {
         const dir = dirFromYaw(item.yaw || 0);
         const knob = new THREE.Mesh(
-          new THREE.SphereGeometry(0.065, 18, 14),
-          new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.32 }),
+          new THREE.SphereGeometry(0.028, 14, 10),
+          new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.4 }),
         );
-        knob.position.set(item.x + dir[0] * (fp.w / 2 + 0.14), y + 0.16, item.z + dir[1] * (fp.w / 2 + 0.14));
+        knob.position.set(item.x + dir[0] * (fp.w / 2 + 0.1), y + 0.08, item.z + dir[1] * (fp.w / 2 + 0.1));
         addHandle(knob, { type: "widen" });
       }
     }

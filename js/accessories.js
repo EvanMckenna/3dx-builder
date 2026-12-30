@@ -60,9 +60,9 @@ function vaseStems(h, x, y, z, scale = 1) {
   for (const [dx, dz, len] of stems) {
     const L = len * scale;
     h.box(x + dx * scale, y + vh - 0.06, z + dz * scale, 0.024, 0.024, L, WALNUT, MAT.walnut);
-    h.sphere(x + dx * scale, y + vh + L - 0.08, z + dz * scale, 0.09 * scale, 0.09 * scale, 0.07 * scale, BLOSSOM, MAT.plaster);
-    h.sphere(x + dx * scale + 0.03, y + vh + L - 0.12, z + dz * scale, 0.06 * scale, 0.06 * scale, 0.05 * scale, BLOSSOM, MAT.plaster);
-    h.sphere(x + dx * scale - 0.025, y + vh + L - 0.1, z + dz * scale + 0.02, 0.055 * scale, 0.055 * scale, 0.045 * scale, BLOSSOM, MAT.plaster);
+    h.sphere(x + dx * scale, y + vh + L - 0.05, z + dz * scale, 0.032, 0.032, 0.028, BLOSSOM, MAT.plaster);
+    h.sphere(x + dx * scale + 0.018, y + vh + L - 0.07, z + dz * scale + 0.01, 0.024, 0.024, 0.022, BLOSSOM, MAT.plaster);
+    h.sphere(x + dx * scale - 0.016, y + vh + L * 0.72, z + dz * scale, 0.022, 0.022, 0.02, BLOSSOM, MAT.plaster);
   }
 }
 
