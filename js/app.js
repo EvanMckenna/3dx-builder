@@ -327,7 +327,15 @@ function queueRefresh() {
   });
 }
 
+const thumbCache = new Map();
 function thumbFor(type) {
+  const key = `${type}:${state.paint}`;
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  const url = renderThumb(type);
+  thumbCache.set(key, url);
+  return url;
+}
+function renderThumb(type) {
   if (type === "living") return renderItemThumbnail(generateItem(defaultItem("sofa", 0, 0)));
   if (["lsofa", "linensofa", "curvedsofa", "marble", "tvwall", "cabinet", "mezzanine", "stair", "steps", "tray", "bookshelf"].includes(type)) {
     return renderItemThumbnail(generateItem(defaultItem(type, 0, 0)));
@@ -579,7 +587,6 @@ function renderProps() {
 
   if (opening && room) {
     cardTitle.textContent = opening.kind === "door" ? "Door" : "Window";
-    propsBody.appendChild(title(opening.kind === "door" ? "Door" : "Window"));
     propsBody.appendChild(fieldRange("Width (m)", opening.width, 0.7, 2.4, 0.05, (v, commit) => {
       if (commit) pushHistory();
       opening.width = v;
@@ -618,7 +625,6 @@ function renderProps() {
     };
     const name = names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
     cardTitle.textContent = name;
-    propsBody.appendChild(title(name));
     if (item.type !== "rug") {
       propsBody.appendChild(fieldRange("Lived-in", item.livedIn ?? 0, 0, 5, 1, (v, commit) => {
         if (commit) pushHistory();
@@ -723,7 +729,6 @@ function renderProps() {
 
   if (room && state.selection?.kind === "room") {
     cardTitle.textContent = "Room";
-    propsBody.appendChild(title("Room"));
     propsBody.appendChild(label("Wall height"));
     propsBody.appendChild(seg(
       [{ id: "2.4", label: "Short" }, { id: "2.8", label: "Medium" }, { id: "3.5", label: "Tall" }],
@@ -766,26 +771,33 @@ function renderProps() {
   itemWidget.hidden = true;
 }
 
+function placeCard(left, top) {
+  const bar = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 248;
+  const cardH = floatCard.offsetHeight || 280;
+  const maxTop = Math.max(86, window.innerHeight - bar - cardH - 22);
+  const maxLeft = Math.max(12, window.innerWidth - 264);
+  floatCard.style.left = `${Math.round(Math.min(maxLeft, Math.max(12, left)))}px`;
+  floatCard.style.top = `${Math.round(Math.min(maxTop, Math.max(86, top)))}px`;
+}
+
 function positionOverlays() {
   const item = selectedItem();
   const room = state.selection?.kind === "room" ? selectedRoom() : null;
   const opening = selectedOpening();
   if (item) {
     const p = viewport.project(item.x, (item.baseY || 0) + (item.elev || 0) + 1.35, item.z);
+    itemWidget.hidden = false;
     itemWidget.style.left = `${Math.round(p.x - 58)}px`;
-    itemWidget.style.top = `${Math.round(p.y - 46)}px`;
-    floatCard.style.left = `${Math.round(Math.min(window.innerWidth - 270, p.x + 28))}px`;
-    floatCard.style.top = `${Math.round(Math.max(86, p.y - 20))}px`;
+    itemWidget.style.top = `${Math.round(Math.max(86, p.y - 46))}px`;
+    placeCard(p.x + 28, p.y - 20);
   } else if (room) {
     const pts = roomPoints(room);
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
     const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
     const p = viewport.project(cx, (room.baseY || 0) + (room.height || 2.8) + 0.2, cz);
-    floatCard.style.left = `${Math.round(Math.min(window.innerWidth - 270, p.x + 18))}px`;
-    floatCard.style.top = `${Math.round(Math.max(86, p.y))}px`;
+    placeCard(p.x + 120, p.y - 40);
   } else if (opening && selectedRoom()) {
-    floatCard.style.left = "260px";
-    floatCard.style.top = "120px";
+    placeCard(260, 120);
   }
 }
 
@@ -1323,6 +1335,8 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.key === "Escape") {
     setTool("select");
     state.selection = null;
+    itemWidget.hidden = true;
+    floatCard.hidden = true;
     refresh();
   } else if (ev.key.toLowerCase() === "v") setTool("select");
 });

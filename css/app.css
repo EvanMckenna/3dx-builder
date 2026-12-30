@@ -9,8 +9,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 18%, white);
   --handle: #f08ab4;
   --shadow: 0 16px 36px rgba(24, 40, 44, 0.14);
-  --tile: 82px;
-  --bar: 228px;
+  --tile: 78px;
+  --bar: 248px;
   --font: "Nunito Sans", "Segoe UI", sans-serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -190,7 +190,7 @@ button { cursor: pointer; }
   color: var(--muted);
   max-width: min(420px, calc(100% - 280px));
 }
-.stage-hint { top: 118px; }
+.stage-hint { top: 190px; left: 14px; z-index: 5; max-width: min(360px, calc(100% - 280px)); }
 .stage-status { bottom: calc(var(--bar) + 12px); }
 
 .catalogue-bar {
@@ -200,6 +200,7 @@ button { cursor: pointer; }
   bottom: 10px;
   height: var(--bar);
   border-radius: 20px;
+  overflow: hidden;
   z-index: 6;
   display: grid;
   grid-template-columns: 188px 52px 1fr;
@@ -224,8 +225,8 @@ button { cursor: pointer; }
   outline: none;
   font-size: 12px;
 }
-.house-picker { position: relative; }
-.house-picker svg { width: 100%; height: 118px; display: block; }
+.house-picker { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+.house-picker svg { width: 100%; height: 112px; display: block; }
 .house-part { cursor: pointer; }
 .house-part polygon, .house-part rect, .house-part circle {
   fill: #d7c4a4;
@@ -251,10 +252,6 @@ button { cursor: pointer; }
   stroke-width: 2;
 }
 .house-label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
   margin: 0;
   text-align: center;
   font-size: 11px;
@@ -265,12 +262,15 @@ button { cursor: pointer; }
 .subcats {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 38px;
+  gap: 4px;
+  padding-top: 32px;
+  overflow-y: auto;
+  min-height: 0;
 }
 .subcat {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.75);
@@ -305,7 +305,7 @@ button { cursor: pointer; }
   gap: 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 32px 4px 2px 0;
+  padding: 32px 4px 4px 0;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--accent) 50%, #c5d0d0) transparent;
 }
@@ -326,7 +326,7 @@ button { cursor: pointer; }
 .item-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 10px 18px rgba(24, 40, 44, 0.1); }
 .item-card img, .thumb-fallback {
   width: 100%;
-  height: 46px;
+  height: 42px;
   object-fit: contain;
   display: block;
 }
@@ -347,8 +347,9 @@ button { cursor: pointer; }
 .float-card {
   width: 248px;
   padding: 10px 12px 12px;
-  max-height: min(360px, calc(100% - var(--bar) - 90px));
+  max-height: min(320px, calc(100% - var(--bar) - 108px));
   overflow: auto;
+  z-index: 8;
 }
 .float-card-head {
   display: flex;
@@ -461,9 +462,22 @@ dialog h3 { margin: 0 0 8px; }
 .xyz input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
+@media (max-width: 1100px) {
+  .info-panel { width: 196px; }
+  .tool-pill {
+    top: 128px;
+    max-width: calc(100% - 24px);
+    overflow-x: auto;
+  }
+  .stage-hint { top: 180px; }
+  .mode-panel { min-width: 148px; }
+}
 @media (max-width: 980px) {
-  .info-panel { width: 188px; }
-  .tool-pill { top: 118px; max-width: calc(100% - 24px); overflow-x: auto; }
-  .catalogue-bar { grid-template-columns: 150px 46px 1fr; height: 220px; }
-  :root { --bar: 220px; --tile: 68px; }
+  .catalogue-bar { grid-template-columns: 150px 46px 1fr; }
+  :root { --bar: 236px; --tile: 68px; }
+}
+@media (max-width: 720px) {
+  .info-panel, .mode-panel { width: auto; max-width: calc(50% - 18px); }
+  .tool-pill { top: auto; bottom: calc(var(--bar) + 10px); left: 10px; right: 10px; transform: none; }
+  .stage-hint { display: none; }
 }
