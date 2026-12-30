@@ -42,10 +42,20 @@ const CATALOGUE = [
   { type: "trim-cornice", cat: "build", part: "trim", sub: "edge", name: "Cornice", blurb: "Toggle top trim" },
   { type: "foundation-trim", cat: "build", part: "foundation", sub: "base", name: "Foundation", blurb: "Lot platform" },
   { type: "sofa", cat: "live", part: "living", sub: "seat", name: "Sofa", blurb: "Roll-arm, sit trigger", rooms: ["living"] },
+  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "L sofa", blurb: "Channel tufted", rooms: ["living"] },
+  { type: "linensofa", cat: "live", part: "living", sub: "seat", name: "Linen sofa", blurb: "Roll-arm + ottoman", rooms: ["living"] },
+  { type: "curvedsofa", cat: "live", part: "living", sub: "seat", name: "Curved sofa", blurb: "Leather arc", rooms: ["living"] },
   { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Lived-in clutter", rooms: ["living", "kitchen", "decor"] },
+  { type: "marble", cat: "live", part: "living", sub: "table", name: "Marble table", blurb: "Brass base", rooms: ["living", "kitchen"] },
   { type: "rug", cat: "live", part: "living", sub: "soft", name: "Rug", blurb: "Border and field", rooms: ["living", "bedroom", "bathroom", "decor"] },
-  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookshelf", blurb: "Bays grow with width", rooms: ["living", "kitchen", "bedroom"] },
+  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "High/low detail", rooms: ["living", "kitchen", "bedroom"] },
+  { type: "tvwall", cat: "live", part: "living", sub: "store", name: "TV wall", blurb: "Slats and alcoves", rooms: ["living"] },
+  { type: "cabinet", cat: "live", part: "kitchen", sub: "store", name: "Cabinet", blurb: "Glass bays", rooms: ["living", "kitchen"] },
   { type: "living", cat: "live", part: "living", sub: "preset", name: "Living set", blurb: "Furnished preset", rooms: ["living"] },
+  { type: "mezzanine", cat: "live", part: "architecture", sub: "span", name: "Mezzanine", blurb: "Curved slab + glass", rooms: ["architecture"] },
+  { type: "stair", cat: "live", part: "architecture", sub: "span", name: "Stone stair", blurb: "Height sets treads", rooms: ["architecture"] },
+  { type: "steps", cat: "live", part: "architecture", sub: "span", name: "Platform steps", blurb: "Width, depth, steps", rooms: ["architecture"] },
+  { type: "tray", cat: "live", part: "lighting", sub: "cove", name: "Tray ceiling", blurb: "Fits selected room", rooms: ["lighting"] },
 ];
 
 const HOUSE_LABELS = {
@@ -57,10 +67,12 @@ const HOUSE_LABELS = {
   trim: "Trim",
   foundation: "Foundation",
   living: "Living",
-  kitchen: "Kitchen",
+  kitchen: "Kitchen / dining",
   bedroom: "Bedroom",
   bathroom: "Bathroom",
   decor: "Decor & lighting",
+  architecture: "Architecture",
+  lighting: "Lighting",
 };
 
 const SUBCATS = {
@@ -88,6 +100,8 @@ const SUBCATS = {
     { id: "table", icon: "table", tip: "Tables" },
     { id: "store", icon: "book-open", tip: "Storage" },
   ],
+  architecture: [{ id: "span", icon: "layers", tip: "Architecture" }],
+  lighting: [{ id: "cove", icon: "lamp", tip: "Lighting" }],
   bedroom: [
     { id: "soft", icon: "square", tip: "Rugs" },
     { id: "store", icon: "book-open", tip: "Storage" },
@@ -114,7 +128,7 @@ const SNAP_STEPS = [1, 0.5, 0.25];
 const WALL_MODES = ["up", "cutaway", "down"];
 const WALL_LABELS = { up: "Walls up", cutaway: "Cutaway", down: "Walls down" };
 const LEVEL_STEP = 3.2;
-const FURNITURE_PARTS = new Set(["living", "kitchen", "bedroom", "bathroom", "decor"]);
+const FURNITURE_PARTS = new Set(["living", "kitchen", "bedroom", "bathroom", "decor", "architecture", "lighting"]);
 
 const canvas = document.getElementById("view");
 const propsBody = document.getElementById("props-body");
@@ -315,6 +329,9 @@ function queueRefresh() {
 
 function thumbFor(type) {
   if (type === "living") return renderItemThumbnail(generateItem(defaultItem("sofa", 0, 0)));
+  if (["lsofa", "linensofa", "curvedsofa", "marble", "tvwall", "cabinet", "mezzanine", "stair", "steps", "tray", "bookshelf"].includes(type)) {
+    return renderItemThumbnail(generateItem(defaultItem(type, 0, 0)));
+  }
   if (["square", "l", "octagon", "triangle", "halfwall", "door", "window", "wall", "room"].includes(type)) {
     const kind = type === "l" || type === "octagon" ? type : "square";
     const pts = type === "triangle" ? trianglePoints(0, 0) : presetPoints(kind, 0, 0);
@@ -345,8 +362,8 @@ function visibleEntries() {
     if (q) return `${entry.name} ${entry.blurb}`.toLowerCase().includes(q);
     if (state.mode === "buy" || FURNITURE_PARTS.has(state.part)) {
       if (entry.cat !== "live") return false;
-      if (FURNITURE_PARTS.has(state.part) && entry.rooms && !entry.rooms.includes(state.part) && entry.part !== state.part) return false;
-      if (state.part === "living" && entry.part !== "living" && !(entry.rooms || []).includes("living")) return false;
+      if (!FURNITURE_PARTS.has(entry.part) && !(entry.rooms || []).includes(state.part)) return false;
+      if (FURNITURE_PARTS.has(state.part) && entry.part !== state.part && !(entry.rooms || []).includes(state.part)) return false;
     } else if (entry.part !== state.part) {
       return false;
     }
@@ -585,7 +602,21 @@ function renderProps() {
   }
 
   if (item) {
-    const name = item.type === "coffee" ? "Coffee table" : item.type[0].toUpperCase() + item.type.slice(1);
+    const names = {
+      coffee: "Coffee table",
+      lsofa: "L sofa",
+      linensofa: "Linen sofa",
+      curvedsofa: "Curved sofa",
+      marble: "Marble table",
+      tvwall: "TV wall",
+      cabinet: "Cabinet",
+      mezzanine: "Mezzanine",
+      stair: "Stone stair",
+      steps: "Platform steps",
+      tray: "Tray ceiling",
+      bookshelf: "Bookcase",
+    };
+    const name = names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
     cardTitle.textContent = name;
     propsBody.appendChild(title(name));
     if (item.type !== "rug") {
@@ -617,11 +648,66 @@ function renderProps() {
       refresh();
     }));
     const fp = itemFootprint(item);
-    propsBody.appendChild(fieldRange("Width (m)", Number(fp.w.toFixed(2)), item.type === "sofa" ? 1.35 : 0.7, item.type === "bookshelf" ? 4.8 : 3.6, 0.05, (v, commit) => {
-      if (commit) pushHistory();
-      item.width = v;
-      refresh();
-    }));
+    if (item.type === "curvedsofa") {
+      propsBody.appendChild(fieldRange("Arc radius (m)", item.radius || 2.55, 1.6, 4.2, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.radius = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Arc angle", item.arc || 90, 50, 140, 1, (v, commit) => {
+        if (commit) pushHistory();
+        item.arc = v;
+        refresh();
+      }));
+    } else if (item.type === "stair") {
+      propsBody.appendChild(fieldRange("Height (m)", item.height || 2.1, 1.05, 3.5, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.height = v;
+        refresh();
+      }));
+    } else if (item.type === "steps") {
+      propsBody.appendChild(fieldRange("Width (m)", item.width || 4.2, 2.2, 6.5, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.width = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Depth (m)", item.depth || 2.8, 1.6, 4.5, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.depth = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Steps", item.steps || 3, 2, 6, 1, (v, commit) => {
+        if (commit) pushHistory();
+        item.steps = v;
+        refresh();
+      }));
+    } else if (item.type !== "mezzanine" && item.type !== "tray") {
+      propsBody.appendChild(fieldRange("Width (m)", Number((item.width || fp.w).toFixed(2)), item.type === "sofa" ? 1.35 : 0.7, item.type === "tvwall" ? 6.2 : item.type === "lsofa" ? 4.6 : 3.6, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.width = v;
+        refresh();
+      }));
+    }
+    if (item.type === "lsofa") {
+      propsBody.appendChild(label("Chaise"));
+      propsBody.appendChild(seg([{ id: "left", label: "Left" }, { id: "right", label: "Right" }], item.chaise || "right", (id) => {
+        pushHistory();
+        item.chaise = id;
+        refresh();
+      }));
+    }
+    if (item.type === "tray") {
+      propsBody.appendChild(fieldRange("Width (m)", item.width || 4.4, 2.2, 8, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.width = v;
+        refresh();
+      }));
+      propsBody.appendChild(fieldRange("Depth (m)", item.depth || 3.6, 2.0, 7, 0.05, (v, commit) => {
+        if (commit) pushHistory();
+        item.depth = v;
+        refresh();
+      }));
+    }
     propsBody.appendChild(fieldRange("Height (m)", Number((item.elev || 0).toFixed(2)), 0, 2.2, 0.05, (v, commit) => {
       if (commit) pushHistory();
       item.elev = v;
@@ -779,6 +865,18 @@ function snapItemToWall(item) {
   item.yaw = ((Math.atan2(-tx, -tz) * 180) / Math.PI + 360) % 360;
 }
 
+function fitTrayToRoom(item, x, z) {
+  const room = selectedRoom() || state.rooms.find((r) => (r.level || 0) === state.level && pointInPoly(x, z, ensureCCW(roomPoints(r))));
+  if (!room) return;
+  const b = polyBounds(ensureCCW(roomPoints(room)));
+  item.x = (b.x0 + b.x1) / 2;
+  item.z = (b.z0 + b.z1) / 2;
+  item.width = Math.max(2.2, b.x1 - b.x0 - 0.16);
+  item.depth = Math.max(2.0, b.z1 - b.z0 - 0.16);
+  item.elev = Math.max(0, (room.height || 2.8) - 0.42);
+  item.yaw = 0;
+}
+
 function placeCatalogue(type, x, z) {
   pushHistory();
   const extra = { level: state.level, baseY: levelY(), height: levelHeight() };
@@ -800,7 +898,8 @@ function placeCatalogue(type, x, z) {
       : defaultItem(type, x, z);
     item.level = state.level;
     item.baseY = levelY();
-    snapItemToWall(item);
+    if (type === "tray") fitTrayToRoom(item, x, z);
+    else snapItemToWall(item);
     state.items.push(item);
     state.selection = { kind: "item", id: item.id };
   }

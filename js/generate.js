@@ -1,4 +1,5 @@
 import { MAT, BOOK_MATS } from "./materials.js";
+import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
 import {
   placeBoxLike,
   placeProp,
@@ -611,7 +612,7 @@ export function generateRug(item) {
 }
 
 export function generateItem(item) {
-  if (item.type === "bookshelf") return generateBookshelf(item);
+  if (V4_TYPES.has(item.type)) return generateV4Item(item) || [];
   if (item.type === "sofa") return generateSofa(item);
   if (item.type === "coffee") return generateCoffeeTable(item);
   if (item.type === "rug") return generateRug(item);
@@ -619,6 +620,8 @@ export function generateItem(item) {
 }
 
 export function itemFootprint(item) {
+  const v4 = v4Footprint(item);
+  if (v4) return v4;
   if (item.type === "bookshelf") {
     const m = shelfMetrics(item);
     return { w: m.width, d: m.depth };
@@ -639,7 +642,8 @@ export function defaultItem(type, x, z) {
     livedIn: type === "rug" ? 0 : 3,
     detail: "high",
   };
-  if (type === "bookshelf") base.width = 1.2;
+  Object.assign(base, v4Defaults(type));
+  if (type === "bookshelf") base.width = 1.24;
   if (type === "sofa") base.width = 1.9;
   if (type === "coffee") base.width = 1.15;
   if (type === "rug") {

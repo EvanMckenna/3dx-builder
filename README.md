@@ -31,7 +31,7 @@ The editor uses a full-bleed 3D view with a bottom catalogue, a centred tool pil
 2. **Room** — drag a rectangle. Walls are 2.8 m high and 0.15 m thick. The floor fills with individual planks. Half-wall rooms use a lower wall height.
 3. **Wall tool** — click corners, then double-click to close. Preset square, L, octagon, and triangle rooms drop from the catalogue.
 4. **Door / Window** — click a wall. The wall splits around the opening and gets board architraves.
-5. Buy mode — click Bookshelf, Sofa, Coffee table, or Rug, then click the floor. Search and **Filter items** narrow the tile grid.
+5. Buy mode — click a house room or the Architecture / Lighting marks, then place a catalogue tile. Living includes the v4 L sofa, linen sofa, curved sofa, marble table, TV wall, and high/low bookcase. Architecture holds the mezzanine, stone stair, and platform steps. Lighting holds the tray ceiling, which fits the selected room. Search and **Filter items** narrow the tile grid.
 6. Select a piece to drag it. The floating widget rotates it. **R** rotates 90°, **, / .** rotate 45°, **9 / 0** raise and lower. Drag the accent handle to widen. Hold **Alt** for free placement; **F5** cycles grid snap.
 7. Select a room to show a white outline and wall arrows. Drag an arrow to push or pull that wall. Drag the room to move it with its furniture. **Ctrl-drag** along a wall deletes that wall.
 8. **Page Up / Page Down** or the wall-view button cycles walls up, cutaway, and walls down.
@@ -60,6 +60,7 @@ index.html
 css/app.css
 js/transform.js   pivot helper
 js/generate.js    rooms, floors, furniture, openings
+js/v4items.js     v4 parametric furniture and architecture
 js/viewport.js    Three.js view
 js/world.js       export / import
 js/app.js         tools, history, UI
