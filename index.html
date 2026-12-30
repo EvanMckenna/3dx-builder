@@ -6,7 +6,7 @@
     <title>Roomwright — 3DXChat room builder</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@450;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@500;650;750&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./css/app.css" />
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
     <script type="importmap">
@@ -20,75 +20,152 @@
   </head>
   <body>
     <div class="app">
-      <header class="toolbar">
-        <div class="brand">
+      <canvas id="view"></canvas>
+
+      <aside class="info-panel frost" aria-label="Project">
+        <div class="info-brand">
           <span class="mark" aria-hidden="true"></span>
           <div>
-            <strong>Roomwright</strong>
+            <strong id="project-name">Roomwright</strong>
             <span>3DXChat world builder</span>
           </div>
         </div>
-
-        <div class="tools" role="toolbar" aria-label="Build tools">
-          <button type="button" data-tool="select" class="tool active" data-tip="Select  V"><i data-lucide="mouse-pointer-2"></i></button>
-          <button type="button" data-tool="room" class="tool" data-tip="Room  drag · Shift square"><i data-lucide="square"></i></button>
-          <button type="button" data-tool="poly" class="tool" data-tip="Custom room"><i data-lucide="pentagon"></i></button>
-          <button type="button" data-tool="door" class="tool" data-tip="Door"><i data-lucide="door-open"></i></button>
-          <button type="button" data-tool="window" class="tool" data-tip="Window"><i data-lucide="app-window"></i></button>
-          <button type="button" data-tool="paint" class="tool" data-tip="Paint  E is eyedropper"><i data-lucide="paintbrush"></i></button>
-          <button type="button" data-tool="platform" class="tool" data-tip="Platform"><i data-lucide="layers"></i></button>
-          <button type="button" data-tool="eyedrop" class="tool" data-tip="Eyedropper  E"><i data-lucide="pipette"></i></button>
-        </div>
-
-        <div class="toolbar-mid">
-          <button type="button" id="btn-walls" class="ghost" data-tip="Walls  Page Up / Down"><i data-lucide="panel-top"></i><span id="wall-label">Walls up</span></button>
-          <button type="button" id="btn-level-down" class="icon-btn" data-tip="Level down"><i data-lucide="chevron-down"></i></button>
-          <span class="level-pill" id="level-label">Level 1</span>
-          <button type="button" id="btn-level-up" class="icon-btn" data-tip="Level up"><i data-lucide="chevron-up"></i></button>
-          <button type="button" id="btn-snap" class="ghost" data-tip="Snap  F5"><i data-lucide="grid-3x3"></i><span id="snap-label">1 m</span></button>
-        </div>
-
-        <div class="toolbar-end">
-          <div class="count" id="object-count">0 objects</div>
-          <button type="button" id="btn-undo" class="icon-btn" data-tip="Undo  Ctrl+Z"><i data-lucide="undo-2"></i></button>
-          <button type="button" id="btn-redo" class="icon-btn" data-tip="Redo  Ctrl+Y"><i data-lucide="redo-2"></i></button>
+        <dl class="info-stats">
+          <div><dt>Lot</dt><dd id="lot-size">Empty</dd></div>
+          <div><dt>Objects</dt><dd id="object-count">0 objects</dd></div>
+          <div><dt>Level</dt><dd id="level-readout">1</dd></div>
+        </dl>
+        <div class="info-actions">
           <button type="button" id="btn-import" class="ghost">Import</button>
           <button type="button" id="btn-export" class="primary">Export .world</button>
         </div>
-      </header>
-
-      <aside class="catalogue">
-        <div class="panel-head">
-          <h2>Catalogue</h2>
-          <p>Place, then refine in the inspector.</p>
-        </div>
-        <div class="cats">
-          <button type="button" class="cat active" data-cat="all">All</button>
-          <button type="button" class="cat" data-cat="build">Build</button>
-          <button type="button" class="cat" data-cat="live">Living</button>
-        </div>
-        <div class="items" id="catalogue"></div>
-        <div class="paint-block" id="paint-block" hidden>
-          <h3>Materials</h3>
-          <div class="swatches" id="swatches"></div>
-        </div>
       </aside>
 
-      <main class="stage">
-        <canvas id="view"></canvas>
-        <div class="stage-hint" id="stage-hint">Select a room to reveal wall handles.</div>
-        <div class="stage-status" id="stage-status">Ready</div>
-      </main>
+      <div class="tool-pill frost" role="toolbar" aria-label="Build tools">
+        <button type="button" data-tool="select" class="tool active" data-tip="Select  V"><i data-lucide="mouse-pointer-2"></i></button>
+        <button type="button" data-tool="eyedrop" class="tool" data-tip="Eyedropper  E"><i data-lucide="pipette"></i></button>
+        <button type="button" data-tool="paint" class="tool" data-tip="Design"><i data-lucide="paintbrush"></i></button>
+        <button type="button" id="btn-delete" class="tool" data-tip="Sledgehammer  Del"><i data-lucide="hammer"></i></button>
+        <span class="pill-split" aria-hidden="true"></span>
+        <button type="button" id="btn-undo" class="tool" data-tip="Undo  Ctrl+Z"><i data-lucide="undo-2"></i></button>
+        <button type="button" id="btn-redo" class="tool" data-tip="Redo  Ctrl+Y"><i data-lucide="redo-2"></i></button>
+        <button type="button" data-tool="move-room" class="tool" data-tip="Move room"><i data-lucide="move"></i></button>
+        <span class="pill-split" aria-hidden="true"></span>
+        <button type="button" id="btn-level-down" class="tool" data-tip="Level down"><i data-lucide="chevron-down"></i></button>
+        <span class="level-pill" id="level-label">1</span>
+        <button type="button" id="btn-level-up" class="tool" data-tip="Level up"><i data-lucide="chevron-up"></i></button>
+        <button type="button" id="btn-walls" class="tool" data-tip="Wall view"><i data-lucide="panel-top"></i></button>
+        <button type="button" id="btn-snap" class="tool snap-btn" data-tip="Grid size  F5"><i data-lucide="grid-3x3"></i><span id="snap-label">0.5</span></button>
+        <span class="sr-only" id="wall-label">Walls up</span>
+      </div>
 
-      <aside class="props">
-        <div class="panel-head">
-          <h2>Inspector</h2>
-          <p>Live controls for the current selection.</p>
+      <aside class="mode-panel frost" aria-label="Mode and camera">
+        <div class="mode-toggle" role="tablist" aria-label="Catalogue mode">
+          <button type="button" class="mode-btn active" data-mode="build" role="tab" aria-selected="true">Build</button>
+          <button type="button" class="mode-btn" data-mode="buy" role="tab" aria-selected="false">Buy</button>
         </div>
-        <div id="props-body">
-          <p class="empty">Select a room, item, door, or window.</p>
+        <div class="camera-row">
+          <button type="button" id="btn-cam-left" class="icon-btn" data-tip="Orbit left"><i data-lucide="rotate-ccw"></i></button>
+          <button type="button" id="btn-cam-right" class="icon-btn" data-tip="Orbit right"><i data-lucide="rotate-cw"></i></button>
+          <button type="button" id="btn-cam-in" class="icon-btn" data-tip="Zoom in"><i data-lucide="zoom-in"></i></button>
+          <button type="button" id="btn-cam-out" class="icon-btn" data-tip="Zoom out"><i data-lucide="zoom-out"></i></button>
+          <button type="button" id="btn-cam-reset" class="icon-btn" data-tip="Reset camera"><i data-lucide="focus"></i></button>
         </div>
+        <label class="accent-pick" data-tip="Accent colour">
+          <span>Accent</span>
+          <input id="accent-color" type="color" value="#1f7a74" />
+        </label>
       </aside>
+
+      <div class="stage-hint frost" id="stage-hint">Select a room to reveal wall handles.</div>
+      <div class="stage-status frost" id="stage-status">Ready</div>
+
+      <div class="item-widget frost" id="item-widget" hidden>
+        <button type="button" id="btn-item-move" class="icon-btn" data-tip="Move"><i data-lucide="move"></i></button>
+        <button type="button" id="btn-item-rot-l" class="icon-btn" data-tip="Rotate left"><i data-lucide="rotate-ccw"></i></button>
+        <button type="button" id="btn-item-rot-r" class="icon-btn" data-tip="Rotate right"><i data-lucide="rotate-cw"></i></button>
+      </div>
+
+      <aside class="float-card frost" id="float-card" hidden>
+        <div class="float-card-head">
+          <strong id="float-card-title">Selection</strong>
+          <button type="button" id="float-card-close" class="icon-btn" aria-label="Close properties"><i data-lucide="x"></i></button>
+        </div>
+        <div id="props-body"></div>
+      </aside>
+
+      <div class="paint-block frost" id="paint-block" hidden>
+        <h3>Materials</h3>
+        <div class="swatches" id="swatches"></div>
+      </div>
+
+      <footer class="catalogue-bar frost" aria-label="Catalogue">
+        <div class="house-col">
+          <label class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="catalogue-search" type="search" placeholder="Search" autocomplete="off" />
+          </label>
+          <div class="house-picker" id="house-picker">
+            <svg viewBox="0 0 168 132" role="img" aria-label="House category picker">
+              <g class="house-part" data-part="foundation" tabindex="0">
+                <polygon points="84,118 148,92 84,66 20,92" />
+              </g>
+              <g class="house-part" data-part="floors" tabindex="0">
+                <polygon points="84,108 136,88 84,68 32,88" />
+              </g>
+              <g class="house-part" data-part="walls" tabindex="0">
+                <polygon points="32,88 32,52 84,32 84,68" />
+                <polygon points="84,68 84,32 136,52 136,88" />
+              </g>
+              <g class="house-part" data-part="trim" tabindex="0">
+                <polygon points="30,90 84,112 138,90 138,84 84,106 30,84" />
+              </g>
+              <g class="house-part" data-part="openings" tabindex="0">
+                <rect x="48" y="62" width="14" height="22" rx="1.5" />
+                <rect x="104" y="58" width="16" height="14" rx="1.5" />
+              </g>
+              <g class="house-part" data-part="stairs" tabindex="0">
+                <polygon points="118,96 146,84 146,78 118,90" />
+                <polygon points="118,90 146,78 146,72 118,84" />
+                <polygon points="118,84 146,72 146,66 118,78" />
+              </g>
+              <g class="house-part" data-part="roof" tabindex="0">
+                <polygon points="84,14 150,46 84,62 18,46" />
+                <polygon points="84,14 84,62 18,46" />
+              </g>
+              <g class="house-part house-rooms" data-part="living" tabindex="0">
+                <circle cx="58" cy="78" r="5.5" />
+              </g>
+              <g class="house-part house-rooms" data-part="kitchen" tabindex="0">
+                <circle cx="74" cy="84" r="5.5" />
+              </g>
+              <g class="house-part house-rooms" data-part="bedroom" tabindex="0">
+                <circle cx="94" cy="84" r="5.5" />
+              </g>
+              <g class="house-part house-rooms" data-part="bathroom" tabindex="0">
+                <circle cx="110" cy="78" r="5.5" />
+              </g>
+              <g class="house-part house-rooms" data-part="decor" tabindex="0">
+                <circle cx="84" cy="50" r="5" />
+              </g>
+              <g class="house-part house-rooms" data-part="architecture" tabindex="0">
+                <circle cx="124" cy="78" r="5" />
+              </g>
+              <g class="house-part house-rooms" data-part="lighting" tabindex="0">
+                <circle cx="84" cy="36" r="4.5" />
+              </g>
+            </svg>
+            <p class="house-label" id="house-label">Walls & rooms</p>
+          </div>
+        </div>
+
+        <div class="subcats" id="subcats" role="toolbar" aria-label="Subcategories"></div>
+
+        <div class="tile-wrap">
+          <button type="button" class="filter-chip" id="filter-chip">Filter items</button>
+          <div class="tile-grid" id="catalogue"></div>
+        </div>
+      </footer>
     </div>
 
     <dialog id="export-dialog">
@@ -103,6 +180,18 @@
         <div class="dialog-actions">
           <button value="cancel" class="ghost">Cancel</button>
           <button value="ok" class="primary">Download</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="filter-dialog">
+      <form method="dialog">
+        <h3>Filter items</h3>
+        <label class="check"><input type="radio" name="filter" value="all" checked /> All</label>
+        <label class="check"><input type="radio" name="filter" value="build" /> Build tools</label>
+        <label class="check"><input type="radio" name="filter" value="live" /> Furniture</label>
+        <div class="dialog-actions">
+          <button value="ok" class="primary">Done</button>
         </div>
       </form>
     </dialog>
