@@ -171,18 +171,22 @@
     <dialog id="export-dialog">
       <form method="dialog" id="export-form">
         <h3>Export .world</h3>
-        <p>The scene is offset to this origin. Use your world’s respawn if you have it.</p>
+        <p>Merge the build into your world. The origin shifts the build; your world’s respawn, ambient and weather stay as they are.</p>
         <div class="xyz">
           <label>X <input name="x" type="number" step="0.01" value="0" /></label>
           <label>Y <input name="y" type="number" step="0.01" value="0" /></label>
           <label>Z <input name="z" type="number" step="0.01" value="0" /></label>
         </div>
-        <div class="dialog-actions">
+        <p id="export-bounds" class="export-bounds">Bounds appear here.</p>
+        <div class="dialog-actions export-actions">
           <button value="cancel" class="ghost">Cancel</button>
-          <button value="ok" class="primary">Download</button>
+          <button type="button" id="btn-test-cube" class="ghost">Download test cube</button>
+          <button type="button" id="btn-export-standalone" class="ghost">Standalone world</button>
+          <button type="button" id="btn-merge-world" class="primary">Merge into my world</button>
         </div>
       </form>
     </dialog>
+    <input type="file" id="merge-file" accept=".world,application/json" hidden />
 
     <dialog id="filter-dialog">
       <form method="dialog">
