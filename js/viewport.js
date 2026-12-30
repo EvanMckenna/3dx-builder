@@ -108,6 +108,8 @@ export function createViewport(canvas, handlers = {}) {
   let pickables = [];
   let handles = [];
   let lastCam = "";
+  let accentHex = 0x1f7a74;
+  let handleHex = 0xf08ab4;
 
   function resize() {
     const w = canvas.clientWidth;
@@ -241,15 +243,29 @@ export function createViewport(canvas, handlers = {}) {
 
   function makeArrow(color) {
     const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.05 });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.36, 10), mat);
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.04, emissive: color, emissiveIntensity: 0.12 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.38, 10), mat);
     shaft.rotation.x = Math.PI / 2;
-    shaft.position.z = 0.18;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 12), mat);
+    shaft.position.z = 0.19;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 12), mat);
     head.rotation.x = Math.PI / 2;
-    head.position.z = 0.44;
+    head.position.z = 0.46;
     g.add(shaft, head);
     return g;
+  }
+
+  function addWireBox(pts, y0, y1) {
+    const segs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      segs.push(a[0], y0, a[1], b[0], y0, b[1]);
+      segs.push(a[0], y1, a[1], b[0], y1, b[1]);
+      segs.push(a[0], y0, a[1], a[0], y1, a[1]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(segs, 3));
+    overlay.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
   }
 
   function drawSelection(selection) {
@@ -261,7 +277,7 @@ export function createViewport(canvas, handlers = {}) {
       const y = 0.03 + (item.elev || 0) + (item.baseY || 0);
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(fp.w + 0.05, 0.015, fp.d + 0.05)),
-        new THREE.LineBasicMaterial({ color: 0x1f7a58 }),
+        new THREE.LineBasicMaterial({ color: 0xffffff }),
       );
       edges.position.set(item.x, y, item.z);
       edges.rotation.y = THREE.MathUtils.degToRad(item.yaw || 0);
@@ -271,7 +287,7 @@ export function createViewport(canvas, handlers = {}) {
         const dir = dirFromYaw(item.yaw || 0);
         const knob = new THREE.Mesh(
           new THREE.SphereGeometry(0.065, 18, 14),
-          new THREE.MeshStandardMaterial({ color: 0xe0b15a, roughness: 0.32 }),
+          new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.32 }),
         );
         knob.position.set(item.x + dir[0] * (fp.w / 2 + 0.14), y + 0.16, item.z + dir[1] * (fp.w / 2 + 0.14));
         addHandle(knob, { type: "widen" });
@@ -281,21 +297,17 @@ export function createViewport(canvas, handlers = {}) {
       const room = selection.room;
       const pts = ensureCCW(roomPoints(room));
       const walls = roomWalls(room);
-      const y = (room.baseY || 0) + 0.08;
+      const y0 = (room.baseY || 0) + 0.04;
+      const y1 = y0 + (room.height || 2.8);
+      addWireBox(pts, y0, y1);
       for (const wall of walls) {
         if ((room.removedWalls || []).includes(wall.index)) continue;
         const n = outwardNormal(wall, pts);
-        const arrow = makeArrow(0x1f7a58);
-        arrow.position.set(wall.mid[0] + n[0] * 0.28, y + 0.42, wall.mid[1] + n[1] * 0.28);
-        arrow.lookAt(wall.mid[0] + n[0] * 2, y + 0.42, wall.mid[1] + n[1] * 2);
+        const arrow = makeArrow(handleHex);
+        arrow.position.set(wall.mid[0] + n[0] * 0.28, y0 + 0.55, wall.mid[1] + n[1] * 0.28);
+        arrow.lookAt(wall.mid[0] + n[0] * 2, y0 + 0.55, wall.mid[1] + n[1] * 2);
         addHandle(arrow, { type: "wall", roomId: room.id, wallIndex: wall.index, nx: n[0], nz: n[1] });
       }
-      const loop = [];
-      for (const p of pts) loop.push(p[0], y, p[1]);
-      loop.push(pts[0][0], y, pts[0][1]);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(loop, 3));
-      overlay.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x1f7a58 })));
     }
   }
 
@@ -321,7 +333,7 @@ export function createViewport(canvas, handlers = {}) {
     if (closed && points.length > 2) verts.push(points[0][0], 0.05, points[0][1]);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x1f7a58 }));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: accentHex }));
     line.name = "preview";
     overlay.add(line);
   }
@@ -333,11 +345,12 @@ export function createViewport(canvas, handlers = {}) {
   function tick() {
     controls.update();
     composer.render();
-    const key = `${camera.position.x.toFixed(2)},${camera.position.z.toFixed(2)}`;
+    const key = `${camera.position.x.toFixed(2)},${camera.position.z.toFixed(2)},${camera.position.y.toFixed(2)}`;
     if (key !== lastCam) {
       lastCam = key;
       handlers.onCameraMove?.(cameraXZ());
     }
+    handlers.onFrame?.();
     requestAnimationFrame(tick);
   }
 
@@ -346,6 +359,12 @@ export function createViewport(canvas, handlers = {}) {
   resize();
   tick();
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("webglcontextlost", (ev) => {
+    ev.preventDefault();
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    resize();
+  });
 
   return {
     hitGround,
@@ -358,14 +377,50 @@ export function createViewport(canvas, handlers = {}) {
       controls.enabled = on;
     },
     resize,
+    project(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (v.x * 0.5 + 0.5) * rect.width,
+        y: (-v.y * 0.5 + 0.5) * rect.height,
+        visible: v.z < 1,
+      };
+    },
+    setAccent(hex) {
+      accentHex = hex;
+    },
+    zoomBy(factor) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.multiplyScalar(factor);
+      const dist = offset.length();
+      if (dist < controls.minDistance || dist > controls.maxDistance) return;
+      camera.position.copy(controls.target).add(offset);
+    },
+    orbitBy(deg) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+      camera.position.copy(controls.target).add(offset);
+    },
+    resetView() {
+      camera.position.set(7.4, 6.2, 8.6);
+      controls.target.set(0, 0.7, 0);
+    },
   };
 }
 
+let thumbRenderer = null;
+function thumbnailRenderer(size) {
+  if (!thumbRenderer) {
+    thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  }
+  thumbRenderer.setSize(size, size, false);
+  return thumbRenderer;
+}
+
 export function renderItemThumbnail(objects, size = 128) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setSize(size, size);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = thumbnailRenderer(size);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a9188, 1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.1);
@@ -395,6 +450,9 @@ export function renderItemThumbnail(objects, size = 128) {
   camera.lookAt(center);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL("image/png");
-  renderer.dispose();
+  scene.traverse((n) => {
+    if (n.material) n.material.dispose();
+  });
+  boxGeo.dispose();
   return url;
 }
