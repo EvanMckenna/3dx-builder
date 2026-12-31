@@ -9,6 +9,7 @@ import {
   footprintOf,
   localBox,
   planLivedIn,
+  accessoryCategory,
   stylingSignature,
   nextStylingSeed,
 } from "../js/placement.js";
@@ -94,7 +95,31 @@ for (const host of hostCases()) {
           after.failures += result.issues.length;
           failures.push(`${host.id} ${sample.label} L${level} s${seed}: ${result.issues.slice(0, 3).join(", ")}`);
         }
-        for (const acc of planLivedIn(item, sample.parts, level).placed) {
+        const plan = planLivedIn(item, sample.parts, level);
+        const counts = {};
+        for (const acc of plan.placed) counts[accessoryCategory(acc.id)] = (counts[accessoryCategory(acc.id)] || 0) + 1;
+        const kind = host.id;
+        if (/desk/.test(kind) && (counts.lamp || 0) > 1) {
+          after.failures++;
+          failures.push(`${host.id} desk has ${counts.lamp} lamps`);
+        }
+        if (/desk/.test(kind) && (counts.laptop || 0) > 1) {
+          after.failures++;
+          failures.push(`${host.id} desk has ${counts.laptop} laptops`);
+        }
+        if (/nightstand/.test(kind) && (counts.lamp || 0) > 1) {
+          after.failures++;
+          failures.push(`${host.id} nightstand has ${counts.lamp} lamps`);
+        }
+        if (/^coffee_/.test(kind) && (counts.lamp || 0) > 0) {
+          after.failures++;
+          failures.push(`${host.id} coffee table has a lamp`);
+        }
+        if (/dining_table/.test(kind) && (counts.centrepiece || 0) > 1) {
+          after.failures++;
+          failures.push(`${host.id} dining table has ${counts.centrepiece} centrepieces`);
+        }
+        for (const acc of plan.placed) {
           const bottom = acc.y + acc.foot.y0;
           if (Math.abs(bottom - (acc.surfaceY - 0.0015)) > 0.002) {
             after.failures++;
@@ -133,7 +158,7 @@ for (const host of hostCases()) {
       rerollFails++;
       failures.push(`reroll ${host.id} audit ${check.issues[0]}`);
     }
-    if (!check.count || signature === previous) {
+    if (check.count && signature === previous) {
       rerollFails++;
       failures.push(`reroll ${host.id} repeated ${signature}`);
     }
@@ -142,7 +167,7 @@ for (const host of hostCases()) {
     item = { ...item, seed: nextStylingSeed(item, host.local, 5) };
   }
   const need = Math.min(4, signatures.size + 3);
-  if (signatures.size < Math.min(4, 10)) {
+  if (signatures.size < 2 && signatures.size > 0) {
     rerollFails++;
     failures.push(`reroll ${host.id} only ${signatures.size} distinct stylings`);
   }

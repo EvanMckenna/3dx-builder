@@ -378,14 +378,10 @@ export function createViewport(canvas, handlers = {}) {
 
   function orientMesh(mesh, pose) {
     const r = pose.r || [270, pose.yaw || 0, 0];
-    const xAxis = applyEuler([1, 0, 0], r);
-    const yAxis = applyEuler([0, 0, 1], r);
-    const zAxis = applyEuler([0, 1, 0], r);
-    const basis = new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(xAxis[0], xAxis[1], xAxis[2]),
-      new THREE.Vector3(yAxis[0], yAxis[1], yAxis[2]),
-      new THREE.Vector3(zAxis[0], zAxis[1], zAxis[2]),
-    );
+    const xAxis = new THREE.Vector3(...applyEuler([1, 0, 0], r)).normalize();
+    const yAxis = new THREE.Vector3(...applyEuler([0, 0, 1], r)).normalize();
+    const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+    const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
     mesh.quaternion.setFromRotationMatrix(basis);
   }
 
