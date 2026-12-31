@@ -1,0 +1,66 @@
+{
+  "name": "threejs-sims-house-builder",
+  "version": "2.10.1",
+  "description": "A lightweight, open-source 3D house builder that runs entirely in the browser using Three.js.",
+  "author": "Bassem Chagra",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ch-bas/threejs-sims-house-builder.git"
+  },
+  "homepage": "https://ch-bas.github.io/threejs-sims-house-builder/",
+  "bugs": {
+    "url": "https://github.com/ch-bas/threejs-sims-house-builder/issues"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "postbuild": "node scripts/add-preloads.mjs && node scripts/add-csp.mjs && node scripts/third-party-notices.mjs && node scripts/build-sw.mjs",
+    "start": "npx --yes serve@14 out",
+    "lint": "eslint --ext .ts,.tsx app components lib scripts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "test:smoke": "node scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@radix-ui/react-label": "^2.1.21",
+    "@radix-ui/react-slot": "^1.1.0",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "next": "^15.5.31",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.6.2",
+    "three": "^0.187.0",
+    "zustand": "^5.1.1"
+  },
+  "overrides": {
+    "postcss": "^8.5.10",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    }
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@types/three": "^0.187.0",
+    "autoprefixer": "^10.7.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.3",
+    "jsdom": "^31.3.0",
+    "postcss": "^8.5.10",
+    "tailwindcss": "^3.4.13",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

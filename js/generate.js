@@ -3,6 +3,7 @@ import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js"
 import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
 import { generatePackItem, packFootprint, packItem, openingSize, wallPlaneZ, faceYaw, archProfile } from "./pack.js";
 import { livedInWorldParts, partsToLocal } from "./placement.js";
+import { generateModularParts, modularSpec } from "./modular.js";
 import {
   placeBoxLike,
   placeProp,
@@ -16,6 +17,7 @@ import {
   ensureCCW,
   pointInPoly,
   polyBounds,
+  closestOnSegment,
   mulberry32,
   hashId,
 } from "./geom.js";
@@ -222,69 +224,72 @@ function templateModule(tpl) {
   return Number.isFinite(x0) ? Math.max(0.4, x1 - x0) : tpl.w;
 }
 
+function axisAligned(pts) {
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (Math.abs(a[0] - b[0]) > 0.001 && Math.abs(a[1] - b[1]) > 0.001) return false;
+  }
+  return true;
+}
+
+function isRectPoly(pts) {
+  if (pts.length !== 4 || !axisAligned(pts)) return false;
+  const b = polyBounds(pts);
+  return pts.every((p) => (Math.abs(p[0] - b.x0) < 0.001 || Math.abs(p[0] - b.x1) < 0.001) && (Math.abs(p[1] - b.z0) < 0.001 || Math.abs(p[1] - b.z1) < 0.001));
+}
+
+function pushFloorBox(out, x0, z0, x1, z1, mat) {
+  const w = x1 - x0;
+  const d = z1 - z0;
+  if (w < 0.04 || d < 0.04) return;
+  out.push(tag(box("Box", [(x0 + x1) / 2, FLOOR_T / 2, (z0 + z1) / 2], [w, d, FLOOR_T], 0, mat), "floor"));
+}
+
 function generateFloor(out, room, pts) {
+  if (!room.floor) return;
+  const floor = room.floor;
+  const floorMat = floor.material || (floor.kind === "tiles" ? MAT.marble : MAT.floorWood);
+  const pad = (room.thickness || WALL_T) / 2;
+  if (isRectPoly(pts)) {
+    const b = polyBounds(pts);
+    pushFloorBox(out, b.x0 - pad, b.z0 - pad, b.x1 + pad, b.z1 + pad, floorMat);
+    return;
+  }
+  if (axisAligned(pts)) {
+    const zs = [...new Set(pts.map((p) => Math.round(p[1] * 1000) / 1000))].sort((a, b) => a - b);
+    for (let i = 0; i < zs.length - 1; i++) {
+      const z0 = zs[i];
+      const z1 = zs[i + 1];
+      const zm = (z0 + z1) / 2;
+      const xs = [];
+      for (let e = 0; e < pts.length; e++) {
+        const a = pts[e];
+        const b = pts[(e + 1) % pts.length];
+        if (Math.abs(a[0] - b[0]) > 0.001) continue;
+        if ((a[1] - zm) * (b[1] - zm) > 0) continue;
+        xs.push(a[0]);
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        pushFloorBox(out, xs[k] - pad, z0 - (i === 0 ? pad : 0), xs[k + 1] + pad, z1 + (i === zs.length - 2 ? pad : 0.002), floorMat);
+      }
+    }
+    return;
+  }
   const bounds = polyBounds(pts);
-  const floor = room.floor || { kind: "planks", pattern: "straight" };
-  const y = FLOOR_T / 2;
-  const floorMat = floor.material;
-  if (floor.kind === "tiles") {
-    const size = floor.pattern === "large" ? 0.8 : 0.4;
-    const grout = 0.012;
-    let row = 0;
-    for (let z = bounds.z0; z < bounds.z1 - 0.02; z += size, row++) {
-      for (let x = bounds.x0; x < bounds.x1 - 0.02; x += size) {
-        const cx = Math.min(x + size / 2, bounds.x1 - 0.02);
-        const cz = Math.min(z + size / 2, bounds.z1 - 0.02);
-        if (!pointInPoly(cx, cz, pts)) continue;
-        const sx = Math.min(size - grout, bounds.x1 - x - grout);
-        const sz = Math.min(size - grout, bounds.z1 - z - grout);
-        if (sx < 0.08 || sz < 0.08) continue;
-        const mat = floorMat || ((row + Math.floor((x - bounds.x0) / size)) % 2 === 0 ? MAT.marble : MAT.concrete);
-        out.push(tag(box("Box", [x + sx / 2, y, z + sz / 2], [sx, sz, FLOOR_T], 0, mat), "floor"));
-      }
-    }
-    return;
-  }
-
-  if (floor.pattern === "herringbone") {
-    const plankL = 0.42;
-    const plankW = 0.09;
-    const step = plankW;
-    let i = 0;
-    for (let z = bounds.z0 - plankL; z < bounds.z1 + plankL; z += step) {
-      for (let x = bounds.x0 - plankL; x < bounds.x1 + plankL; x += plankL) {
-        const odd = i % 2 === 0;
-        const yaw = odd ? 45 : -45;
-        const cx = x + (odd ? plankL * 0.25 : plankL * 0.75);
-        const cz = z + plankW;
-        if (pointInPoly(cx, cz, pts)) {
-          const mat = floorMat || (i % 3 === 0 ? MAT.floorWood : i % 3 === 1 ? MAT.teak : MAT.wood);
-          out.push(tag(box("Box", [cx, y, cz], [plankL + 0.002, plankW + 0.002, FLOOR_T], yaw, mat), "floor"));
-        }
-        i++;
-      }
-    }
-    return;
-  }
-
-  const plankW = 0.14;
-  const plankL = 1.15;
-  let row = 0;
-  for (let z = bounds.z0; z < bounds.z1 - 0.01; z += plankW, row++) {
-    const stagger = (row % 2) * (plankL * 0.5);
-    const depth = Math.min(plankW + 0.001, bounds.z1 - z);
-    for (let x = bounds.x0 - stagger; x < bounds.x1; x += plankL) {
-      const x0 = Math.max(x, bounds.x0);
-      const x1 = Math.min(x + plankL + 0.001, bounds.x1);
-      const len = x1 - x0;
-      if (len < 0.08) continue;
-      const cx = (x0 + x1) / 2;
-      const cz = z + depth / 2;
+  const step = 0.25;
+  for (let z = bounds.z0; z < bounds.z1 - 0.01; z += step) {
+    for (let x = bounds.x0; x < bounds.x1 - 0.01; x += step) {
+      const x1 = Math.min(bounds.x1, x + step + 0.004);
+      const z1 = Math.min(bounds.z1, z + step + 0.004);
+      const cx = (x + x1) / 2;
+      const cz = (z + z1) / 2;
       if (!pointInPoly(cx, cz, pts)) continue;
-      const mat = floorMat || (row % 3 === 0 ? MAT.floorWood : row % 3 === 1 ? MAT.teak : MAT.wood);
-      out.push(tag(box("Box", [cx, y, cz], [len, depth, FLOOR_T], 0, mat), "floor"));
+      pushFloorBox(out, x, z, x1, z1, floorMat);
     }
   }
+  return;
 }
 
 function generateArchitrave(out, wall, op, pts) {
@@ -396,14 +401,33 @@ function generateWindow(out, wall, op, pts) {
   out.push(box("BoxCh", [sx, y0 - 0.015, sz], [w + 0.1, sillDepth, 0.03], wall.yaw, MAT.walnut));
 }
 
-export function generateRoom(room, view = null) {
+function sameSegment(a, b) {
+  const close = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.03;
+  return (close(a.a, b.a) && close(a.b, b.b)) || (close(a.a, b.b) && close(a.b, b.a));
+}
+
+function endpointJoined(wall, end, room, others) {
+  const pt = end === "start" ? wall.a : wall.b;
+  const rooms = [room, ...(others || [])];
+  for (const other of rooms) {
+    if ((other.level || 0) !== (room.level || 0)) continue;
+    for (const candidate of roomWalls(other)) {
+      if (other === room && candidate.index === wall.index) continue;
+      const hit = closestOnSegment(pt[0], pt[1], candidate.a[0], candidate.a[1], candidate.b[0], candidate.b[1]);
+      if (hit.dist < 0.04) return true;
+    }
+  }
+  return false;
+}
+
+export function generateRoom(room, view = null, others = []) {
   const out = [];
   const open = !!room.open;
   const pts = open ? roomPoints(room) : ensureCCW(roomPoints(room));
   const fullH = room.height || WALL_H;
   const thick = room.thickness || WALL_T;
   const wallMatDefault = room.wallMaterial || MAT.plaster;
-  if (!open) generateFloor(out, room, pts);
+  if (!open && room.floor) generateFloor(out, room, pts);
   const walls = roomWalls(room);
   const removed = new Set(room.removedWalls || []);
   for (const wall of walls) {
@@ -420,8 +444,9 @@ export function generateRoom(room, view = null) {
     const wallHeight = cut ? 0.3 : (props.height || height);
     const wallSolidsNow = cut ? wallSolids(wall, [], wallHeight) : wallSolids(wall, openings, wallHeight);
     const pad = wallThick / 2 + 0.008;
-    const joinStart = wall.index > 0 || !open;
-    const joinEnd = wall.index < walls.length - 1 || !open;
+    const joinStart = wall.index > 0 || !open || endpointJoined(wall, "start", room, others);
+    const joinEnd = wall.index < walls.length - 1 || !open || endpointJoined(wall, "end", room, others);
+    if (others.some((other) => other.id !== room.id && (other.level || 0) === (room.level || 0) && roomWalls(other).some((candidate) => sameSegment(wall, candidate)) && other.id < room.id)) continue;
     for (const s of wallSolidsNow) {
       const x0 = s.x0 <= 0.001 && joinStart ? s.x0 - pad : s.x0;
       const x1 = s.x1 >= wall.len - 0.001 && joinEnd ? s.x1 + pad : s.x1;
@@ -720,6 +745,21 @@ export function generateRug(item) {
 export function generateItem(item) {
   const packed = generatePackItem(item);
   if (packed) return packed;
+  if (modularSpec(item.type) && !packItem(item.type)) {
+    const heroBase = generateHeroItem({ ...item, type: item.type === "sofa" ? "linensofa" : item.type, livedIn: 0, yaw: 0, x: 0, z: 0 }) || [];
+    const localBase = partsToLocal({ ...item, yaw: 0, x: 0, z: 0 }, heroBase);
+    const parts = generateModularParts(item, localBase) || localBase;
+    const placed = parts.map((part) => {
+      const next = { ...part };
+      const p = localToWorld([item.x, (item.baseY || 0) + (item.elev || 0), item.z], item.yaw || 0, part.p[0], -part.p[2], part.p[1]);
+      next.p = p.map((n) => Math.round(n * 1000) / 1000);
+      next.r = [part.r[0], (part.r[1] || 0) + (item.yaw || 0), part.r[2] || 0];
+      return next;
+    });
+    const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
+    if (level > 0) placed.push(...livedInWorldParts(item, parts, level));
+    return placed;
+  }
   if (HERO_TYPES.has(item.type) || item.type === "sofa") {
     const heroItem = item.type === "sofa" ? { ...item, type: "linensofa" } : item;
     const planter = ["tallcyl", "bowlplanter", "sqplanter", "tablepot", "pairvase"].includes(heroItem.type);
@@ -739,7 +779,31 @@ export function generateItem(item) {
   return [];
 }
 
+const modularFootprints = new Map();
+
+function modularFootprint(item) {
+  const key = `${item.type}|${item.modules || 1}|${item.detail || "high"}|${item.levels || 0}`;
+  if (modularFootprints.has(key)) return modularFootprints.get(key);
+  const posed = { ...item, x: 0, z: 0, yaw: 0, livedIn: 0, baseY: 0, elev: 0 };
+  const local = partsToLocal(posed, generateItem(posed) || []);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const part of local) {
+    if (!part.p || !part.s) continue;
+    x0 = Math.min(x0, part.p[0] - Math.abs(part.s[0]) / 2);
+    x1 = Math.max(x1, part.p[0] + Math.abs(part.s[0]) / 2);
+    z0 = Math.min(z0, part.p[2] - Math.abs(part.s[1]) / 2);
+    z1 = Math.max(z1, part.p[2] + Math.abs(part.s[1]) / 2);
+  }
+  const fp = Number.isFinite(x0) ? { w: Math.max(0.2, x1 - x0), d: Math.max(0.2, z1 - z0) } : { w: 1, d: 1 };
+  modularFootprints.set(key, fp);
+  return fp;
+}
+
 export function itemFootprint(item) {
+  if (modularSpec(item.type)) return modularFootprint(item);
   const packed = packFootprint(item);
   if (packed) return packed;
   const hero = heroFootprint(item.type === "sofa" ? { ...item, type: "linensofa" } : item);

@@ -1,0 +1,242 @@
+name: CI
+
+# One workflow for the whole pipeline (#447): every pull request and every
+# push to main runs the quality gate once, in `test` (the check branch
+# protection requires). On main, `deploy` publishes the site that job built
+# and `release` creates the GitHub release, both only after the gate passed
+# on that exact commit. Before, deploy repeated every gate and the release
+# ran beside CI rather than after it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pull requests: a new push supersedes the run in progress. Main: one group
+# per commit, so no run is cancelled or dropped while queued; deploy and
+# release serialize in their own job-level groups below.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# Every job runs on a pinned image (#594): a floating ubuntu-latest moves to
+# a new release on GitHub's schedule and changes the build under us. Bump it
+# in its own pull request.
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # 22+: the jsdom test environment (vitest per-file, since 1.8.3)
+          # pulls an undici that needs newer Node platform internals; on
+          # Node 20 the forks worker dies with "webidl.util.markAsUncloneable
+          # is not a function".
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run lint -- --max-warnings=0
+      - run: npm run test
+
+      # Built with the Pages basePath on every run, so a pull request checks
+      # the very build main deploys. next.config.mjs skips Next's own lint
+      # pass; the step above already ran it. Next's type check stays on as a
+      # deliberate safety net (it also guards a local `npm run build`), so
+      # each push lints once and checks types twice.
+      - run: npm run build
+        env:
+          GITHUB_PAGES: 'true'
+          # The offline service worker's kill switch (#933): the repository
+          # variable SERVICE_WORKER=off builds a worker that removes itself
+          # and the app's caches (scripts/build-sw.mjs). Unset: offline on.
+          NEXT_PUBLIC_SERVICE_WORKER: ${{ vars.SERVICE_WORKER }}
+          # The anonymous visit count (#1037): the repository variable
+          # GOATCOUNTER is the site code; unset builds no counter at all.
+          NEXT_PUBLIC_GOATCOUNTER: ${{ vars.GOATCOUNTER }}
+
+      # The Content-Security-Policy meta, hashed from this build's inline
+      # scripts (#445). Idempotent, so it is safe if the build ran it too.
+      - name: Add the Content-Security-Policy
+        run: node scripts/add-csp.mjs
+        env:
+          # The re-run must name the visit count's origin too (#1037), or it
+          # would replace the build's policy with one that blocks the beacons.
+          NEXT_PUBLIC_GOATCOUNTER: ${{ vars.GOATCOUNTER }}
+
+      # Gzip sizes against scripts/bundle-budget.json (#732): first-load JS,
+      # the largest chunk and the CSS, as a table in the job summary.
+      # Report-only for its first sprint: over budget is a warning
+      # annotation, not a failure. Once the numbers have held still across
+      # that sprint's CI runs (module ids, #594), drop --report-only so going
+      # over fails the job; a deliberate increase then edits the JSON in the
+      # same pull request.
+      - name: Check the bundle budget
+        run: npm run check:bundle -- --report-only
+
+      # The built site in headless Chrome with software WebGL (#561): /, the
+      # 404 page and the one-reload chunk recovery, failing on console and
+      # page errors, failed requests, HTTP errors and CSP violations. The
+      # runner's preinstalled Chrome is driven by playwright-core, so no
+      # browser is downloaded. Report-only until it has run green for a
+      # while: a failure, the driver's install included (a registry blip),
+      # shows as an annotation without failing the job or the deploy.
+      - name: Smoke-test the export
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          SMOKE_BROWSER_CHANNEL: chrome
+        run: |
+          npm i --no-save --no-audit --no-fund playwright-core@1.64.1
+          npm run test:smoke
+
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: out
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # Never cancel a deploy in flight: cancelling inside deploy-pages can
+    # leave the environment on a half-registered artifact. A newer commit
+    # waits, and replaces any older deploy still waiting.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Main runs test in parallel, one group per commit, so an older
+      # commit's slower test can finish after a newer one's and reach this
+      # job last. Only main's current head deploys; a superseded commit
+      # skips, so the site never steps back to an older build.
+      - name: Check this commit is still main's head
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::$GITHUB_SHA is no longer the head of main ($head); the newer commit's run deploys."
+          fi
+
+      # The CSP names the site's origin for scripts (#579): add-csp.mjs takes
+      # https://<owner>.github.io when the build runs here. If Pages serves
+      # the site anywhere else (a custom domain, a renamed owner), every
+      # script would be blocked, so stop before replacing the working site.
+      - name: Check the site's address matches the script policy
+        if: steps.head.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          origin=$(printf '%s' "$url" | sed -E 's#^(https?://[^/]+).*#\1#' | tr 'A-Z' 'a-z')
+          expected="https://$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr 'A-Z' 'a-z').github.io"
+          if [ "$origin" != "$expected" ]; then
+            echo "::error title=Site address changed::Pages serves $url, but the CSP allows scripts only from $expected. Set CSP_SITE_ORIGIN for the build (scripts/add-csp.mjs) before deploying."
+            exit 1
+          fi
+          echo "Pages serves $url; scripts are allowed from $expected."
+
+      - id: deployment
+        if: steps.head.outputs.current == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # Per commit: a shared group keeps only one pending job, so a newer push
+    # could cancel the bump commit's waiting release. Only the bump commit
+    # (or a dispatch) creates a release, so nothing needs serializing.
+    concurrency:
+      group: release-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      # Depth 2: the parent is enough to see whether this commit bumped the
+      # version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # A push releases only from the commit that changed the version (the
+      # release PR's merge), so a later merge can never carry the tag. If
+      # that commit failed the gate, land the fix, then dispatch this
+      # workflow on main: a dispatch releases from the commit it runs on.
+      - name: Read the version
+        id: version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          previous=$(git show HEAD^1:package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$version" != "$previous" ]; then
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A missing release reads as "not found"; any other failure (network,
+      # rate limit) stops the job instead of looking like a missing release
+      # and creating a duplicate.
+      - name: Check if the release exists
+        id: check
+        if: steps.version.outputs.bumped == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          if out=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -qi 'not found' <<<"$out"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+
+      # target_commitish pins a new tag to the commit that passed the gate,
+      # not to whatever main points at by now. A tag pushed by hand is used
+      # as it is.
+      # The release page leads with the version's CHANGELOG.md section, so it
+      # lists every change even when one release PR carried the whole
+      # milestone; GitHub's list of merged PRs follows it. A version without
+      # a section fails here instead of publishing a near-empty page.
+      - name: Write the release notes
+        if: steps.check.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Create release
+        if: steps.check.outputs.exists == 'false'
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          generate_release_notes: true

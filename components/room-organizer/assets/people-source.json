@@ -1,0 +1,29 @@
+{
+  "release": "v0.1.1",
+  "url": "https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.1",
+  "index": "22b9d1bccc03d246cbf21501344004ed5b26a541104b9e0df154620446d0cbf4",
+  "upstream": {
+    "repository": "microsoft/Microsoft-Rocketbox",
+    "commit": "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
+  },
+  "archives": {
+    "rocketbox-threejs-low.zip": "0b5af74e31ef87badaac96f2f60c94f377acef6cf46dfb650b7f62c6e6ac1a11",
+    "rocketbox-threejs-mid.zip": "d3056ab60a13232fe5a507ade75aa18dbb166807b6e1e12ff4fbb39898c97853",
+    "rocketbox-threejs-animations.zip": "5d55aadd98c6e9eec288f8513334283c7e5680623bb18357aaa2f377cafebf0f"
+  },
+  "files": {
+    "people-rb.glb": "576649ec4fa78943e492f5f7799947b1103b3b76f7bf21454ee593524235c155",
+    "people-rb-more.glb": "3a297c3fbb82541efc1b23cbfd91185821c6b9bd80d6249a8cf5307d46d268c8",
+    "people-rb-clips.glb": "2778958f175220a5f9963b6617172eeae2ecb0120eed4303ed1ce7b425532fd5",
+    "people-rb-work.glb": "870c1ed342becfaf74c19fbad2cd18ac66e09245ecf6ded4a4062484e89d36bf",
+    "people-rb-children.glb": "26955ba3df8a287bb464b3a21b96d2c2082bf3275fdab399797c337e3c845d75",
+    "people-rb-sharp-female.glb": "2d316710c7b3a6013b8d294d8b34c65105c46bfa77ecf6df65910b95a32c14bf",
+    "people-rb-sharp-male.glb": "3aee9c5d395c4425201900e9a1c10ee1c56e7803927726ed865ce85025bf6a5c",
+    "people-rb-sharp-female2.glb": "cf7d37ad5f82719ee80fa8c653ac7a6a3625e7aa53a4c1c0591af0a2aaceb422",
+    "people-rb-sharp-male2.glb": "3c2ba009c410a114aac39632ead45f1a615b495de49797a4d7004cb3c4452ec9",
+    "people-rb-sharp-female3.glb": "f5168a2a44b069074b5f69a5021c029ed3987e48b3bc0a9bfbb422aec826eb7b",
+    "people-rb-sharp-male3.glb": "40ef698b1f8e6cf74f9e951359fd941a19639c9b1b688eb8719f2a6debba2451",
+    "people-rb-sharp-female4.glb": "3132ca238066583fd88cd911473806f0d8a68e6fe5d19b4194cd74d6afcd446b",
+    "people-rb-sharp-male4.glb": "8e4da29c8311312d2fe40823a587168b4ad789b75a6865b70238bf43b4f82472"
+  }
+}
