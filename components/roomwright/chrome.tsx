@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { MutableRefObject } from "react";
-import type * as THREE from "three";
 import { useEditorViewActions, useRoomEditor, useViewSettings } from "@/components/room-organizer/contexts";
 import { buildCatalogue, ROOM_TABS, FUNCTION_TABS } from "@/js/catalogue.js";
 import { defaultItem, itemFootprint } from "@/js/generate.js";
 import { modularSpec } from "@/js/modular.js";
 import { nextStylingSeed } from "@/js/placement.js";
-import { buildItemGroup, buildPlatformGroup, disposeGroup } from "./meshes";
 import { downloadRoomwrightWorld, exportRoomwrightWorld, importRoomwrightWorld } from "./export-world";
+import { buildItemGroup, buildPlatformGroup, disposeGroup } from "./meshes";
 import {
   addRwItem,
   addRwPlatform,
@@ -22,6 +20,8 @@ import {
   type RwItem,
 } from "./store";
 import { rwTools } from "./tool-flags";
+import type { MutableRefObject } from "react";
+import type * as THREE from "three";
 import "./roomwright.css";
 
 type Tool = "select" | "wall" | "room" | "platform" | "paint" | "demolish" | "curve";
@@ -154,7 +154,7 @@ export function RoomwrightChrome(props: RoomwrightChromeProps): JSX.Element {
       scene.remove(existing);
       disposeGroup(existing);
     }
-    import("three").then((THREE) => {
+    void import("three").then((THREE) => {
       if (props.sceneRef.current !== scene) return;
       const group = new THREE.Group();
       group.name = "rw-furniture";

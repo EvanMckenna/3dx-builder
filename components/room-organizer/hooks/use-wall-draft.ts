@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { rwTools } from '@/components/roomwright/tool-flags';
 import { notifyRefused } from '../lib/editor-notices';
 import { formatMetres } from '../lib/format';
 import { t } from '../lib/i18n';
@@ -7,7 +8,6 @@ import { MIN_WALL_LENGTH, snapWallEndpoint, wallAngleDegrees, wallEndAtLength, t
 import { useEvent } from './use-event';
 import { useRoomStamp } from './use-room-stamp';
 import { useShiftHeld } from './use-shift-held';
-import { rwTools } from '@/components/roomwright/tool-flags';
 import type { LayoutActions } from './use-layout-state';
 import type { RoomStampSpec } from '../lib/room-stamp';
 import type { SoundCue } from '../lib/sounds';

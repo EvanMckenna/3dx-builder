@@ -2,6 +2,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
+import { RoomwrightChrome } from '@/components/roomwright/chrome';
 import { EditorViewProvider } from './contexts/editor-view-context';
 import { RoomEditorProvider } from './contexts/room-editor-context';
 import { SelectionProvider } from './contexts/selection-context';
@@ -83,7 +84,6 @@ import { TourBanner } from './panels/tour-banner';
 import { Viewport } from './panels/viewport';
 import { isReturningVisit } from './panels/welcome-banner';
 import { ZoneNameChip } from './panels/zone-name-chip';
-import { RoomwrightChrome } from '@/components/roomwright/chrome';
 import { SceneEffects, type SceneEffectsProps } from './scene-effects';
 import type { HoverInfo } from './hooks/use-three-scene';
 

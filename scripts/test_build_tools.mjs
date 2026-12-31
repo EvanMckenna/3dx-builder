@@ -1,9 +1,9 @@
 import { generateRoom, defaultRoomPoly, defaultWallRun, presetPoints, roomWalls, generateItem, defaultItem } from "../js/generate.js";
-import { applyEuler } from "../js/transform.js";
-import { partsToLocal, footprintOf } from "../js/placement.js";
+import { HERO_TYPES } from "../js/hero.js";
 import { catalogueExtendReport } from "../js/modular.js";
 import { PACK_ITEMS } from "../js/pack_data.js";
-import { HERO_TYPES } from "../js/hero.js";
+import { partsToLocal, footprintOf } from "../js/placement.js";
+import { applyEuler } from "../js/transform.js";
 
 function trianglePoints(cx, cz) {
   return [[cx - 2.2, cz - 1.6], [cx + 2.2, cz - 1.6], [cx, cz + 2.2]];

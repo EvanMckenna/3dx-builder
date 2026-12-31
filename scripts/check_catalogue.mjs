@@ -1,5 +1,5 @@
-import { defaultItem, generateItem } from "../js/generate.js";
 import { checkPiece, summarize } from "../js/check_gaps.js";
+import { defaultItem, generateItem } from "../js/generate.js";
 import { HERO_TYPES, heroDefaults } from "../js/hero.js";
 
 const types = [...HERO_TYPES, "sofa"];

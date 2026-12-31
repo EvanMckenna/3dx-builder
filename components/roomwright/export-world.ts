@@ -1,8 +1,8 @@
 import { generateItem } from "../../js/generate.js";
-import { serializeWorld, parseWorld, DEFAULT_AMBIENT } from "../../js/world.js";
 import { yawFromDir } from "../../js/transform.js";
-import type { FurnitureItem, InteriorWall, RoomLayout } from "../room-organizer/lib/types";
+import { serializeWorld, parseWorld, DEFAULT_AMBIENT } from "../../js/world.js";
 import type { RwItem, RwPlatform } from "./store";
+import type { FurnitureItem, InteriorWall, RoomLayout } from "../room-organizer/lib/types";
 
 function storeyHeight(floor: { height?: number } | undefined): number {
   return floor?.height ?? 3;

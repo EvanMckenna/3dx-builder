@@ -1,10 +1,10 @@
+import { exportRoomwrightWorld } from "../components/roomwright/export-world.ts";
 import { buildCatalogue, catalogueCoverage } from "../js/catalogue.js";
 import { generateItem, defaultItem, itemFootprint } from "../js/generate.js";
 import { modularSpec, catalogueExtendReport } from "../js/modular.js";
-import { serializeWorld } from "../js/world.js";
-import { exportRoomwrightWorld } from "../components/roomwright/export-world.ts";
-
 import { checkLivedIn, partsToLocal } from "../js/placement.js";
+import { serializeWorld } from "../js/world.js";
+
 
 const failures = [];
 function assert(cond, message) {

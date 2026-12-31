@@ -1,7 +1,7 @@
-import { PACK_ITEMS } from "../js/pack_data.js";
-import { HERO_TYPES } from "../js/hero.js";
-import { generateItem, defaultItem } from "../js/generate.js";
 import { checkPiece } from "../js/check_gaps.js";
+import { generateItem, defaultItem } from "../js/generate.js";
+import { HERO_TYPES } from "../js/hero.js";
+import { PACK_ITEMS } from "../js/pack_data.js";
 import {
   checkLivedIn,
   supportSurfaces,
