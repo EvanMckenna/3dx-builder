@@ -47,6 +47,35 @@ function isShowroomWall(part) {
   return depth >= 0.14 && height >= 0.28 && width >= 0.24;
 }
 
+function isArchFiller(part) {
+  if (!part?.s || !part.p || part.n !== "Box" || part.m !== "plaster_1") return false;
+  if (Math.abs((part.r?.[0] ?? 270) - 270) > 1) return false;
+  return part.s[1] >= 0.14 && part.s[0] < 0.5 && part.s[2] > 0.04 && part.p[1] > 1.2;
+}
+
+export function archProfile(pack) {
+  const parts = pack?.high?.parts || [];
+  const curve = parts.filter((part) => part.p && part.r && part.s && Math.abs((part.r[0] ?? 270) - 270) > 4 && Math.abs(part.s[2]) < 0.28);
+  if (curve.length < 6) return null;
+  const spring = Math.min(...curve.map((part) => part.p[1]));
+  const radius = Math.max(...curve.map((part) => Math.abs(part.p[0]))) - 0.01;
+  if (!(radius > 0.2)) return null;
+  const samples = curve
+    .map((part) => ({ x: part.p[0], y: part.p[1] - Math.abs(part.s?.[1] || 0.04) * 0.15 }))
+    .sort((a, b) => a.x - b.x);
+  const sillPart = parts.find((part) => part.m === "MarbleToronto" && part.s && part.s[2] < 0.06);
+  const sill = pack.family === "windows" ? 0.85 : pack.opening === "niche" || pack.family === "niches" || pack.family === "arches" && /niche|shelving/.test(pack.id) ? Math.max(0.55, (sillPart?.p[1] || 0.7) - 0.04) : 0;
+  return {
+    width: Math.round(radius * 2 * 1000) / 1000,
+    radius: Math.round(radius * 1000) / 1000,
+    spring: Math.round(spring * 1000) / 1000,
+    height: Math.round((spring + radius) * 1000) / 1000,
+    sill,
+    segments: Math.max(8, Math.round(curve.length / 2)),
+    samples,
+  };
+}
+
 export function wallPlaneZ(tpl) {
   const slabs = (tpl.parts || []).filter(isShowroomWall);
   if (!slabs.length) return 0;
@@ -73,9 +102,13 @@ export function generatePackItem(item) {
   const tpl = packTemplate(item);
   if (!tpl) return null;
   const source = item.trimOnly || item.openingFit
-    ? tpl.parts.filter((part) => !isShowroomWall(part))
+    ? tpl.parts.filter((part) => !isShowroomWall(part) && !(item.openingFit && isArchFiller(part)))
     : tpl.parts;
-  const out = source.map((part) => placePart(part, item));
+  const out = source.map((part) => {
+    const placed = placePart(part, item);
+    if (item.openingFit && part.r && part.s && Math.abs((part.r[0] ?? 270) - 270) > 4 && Math.abs(part.s[2]) < 0.28) placed._archReveal = true;
+    return placed;
+  });
   const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
   const family = packItem(item.type)?.family || "";
   if (level > 0 && packItem(item.type)?.role === "place" && !["styling", "vignette", "row09_rugs", "row11_curtains_towels_basket", "row06_planters_core", "row07_planters_stands_trees"].includes(family)) {
@@ -163,6 +196,8 @@ function livedInParts(item, tpl, level) {
 export function openingSize(pack) {
   const name = pack.name.toLowerCase();
   if (pack.family === "doors") return { width: name.includes("double") ? 1.8 : 1.0, height: 2.15, sill: 0 };
+  const arch = archProfile(pack);
+  if (arch) return { width: arch.width, height: arch.height, sill: arch.sill, arch };
   if (pack.family === "windows") return { width: Math.min(1.8, Math.max(0.8, pack.high.w)), height: 1.25, sill: 0.9 };
   if (pack.family === "arches") return { width: Math.min(1.6, Math.max(0.9, pack.high.w * 0.7)), height: 2.2, sill: 0 };
   return { width: Math.min(1.4, Math.max(0.7, pack.high.w * 0.6)), height: 1.4, sill: 0.7 };

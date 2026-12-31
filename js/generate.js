@@ -1,7 +1,7 @@
 import { MAT, BOOK_MATS } from "./materials.js";
 import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
 import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
-import { generatePackItem, packFootprint, packItem, openingSize, wallPlaneZ, faceYaw } from "./pack.js";
+import { generatePackItem, packFootprint, packItem, openingSize, wallPlaneZ, faceYaw, archProfile } from "./pack.js";
 import {
   placeBoxLike,
   placeProp,
@@ -110,16 +110,36 @@ function openingList(room, wallIndex) {
     .sort((a, b) => a.t - b.t);
 }
 
+function archHoleY(arch, x0, x1) {
+  const samples = arch.samples || [];
+  const at = (x) => {
+    if (!samples.length) return arch.spring;
+    if (x <= samples[0].x) return samples[0].y;
+    if (x >= samples[samples.length - 1].x) return samples[samples.length - 1].y;
+    for (let i = 0; i < samples.length - 1; i++) {
+      if (x >= samples[i].x && x <= samples[i + 1].x) {
+        const t = (x - samples[i].x) / Math.max(1e-4, samples[i + 1].x - samples[i].x);
+        return samples[i].y + (samples[i + 1].y - samples[i].y) * t;
+      }
+    }
+    return arch.spring;
+  };
+  return Math.min(at(x0), at(x1), at((x0 + x1) / 2));
+}
+
 function wallSolids(wall, openings, height) {
   const cuts = [];
   for (const op of openings) {
-    const half = op.width / 2;
+    const pack = op.pack ? packItem(op.pack) : null;
+    const arch = pack ? archProfile(pack) : null;
+    const half = (arch?.width || op.width) / 2;
     const c = op.t * wall.len;
     cuts.push({
       x0: clamp(c - half, 0.02, wall.len - 0.02),
       x1: clamp(c + half, 0.02, wall.len - 0.02),
-      y0: op.kind === "window" ? op.sill : 0,
-      y1: op.kind === "window" ? op.sill + op.height : op.height,
+      y0: op.kind === "window" || arch?.sill ? (arch?.sill ?? op.sill) : 0,
+      y1: arch ? arch.spring : op.kind === "window" ? op.sill + op.height : op.height,
+      arch,
     });
   }
   const xs = [0];
@@ -141,7 +161,19 @@ function wallSolids(wall, openings, height) {
     }
     const hole = covering[0];
     if (hole.y0 > 0.02) solids.push({ x0, x1, y0: 0, y1: hole.y0 });
-    if (height - hole.y1 > 0.02) solids.push({ x0, x1, y0: hole.y1, y1: height });
+    if (hole.arch) {
+      const slices = Math.max(64, hole.arch.segments * 4);
+      const span = hole.x1 - hole.x0;
+      for (let s = 0; s < slices; s++) {
+        const sx0 = hole.x0 + (span * s) / slices;
+        const sx1 = hole.x0 + (span * (s + 1)) / slices;
+        const cx = (hole.x0 + hole.x1) / 2;
+        const yHole = Math.min(height, archHoleY(hole.arch, sx0 - cx, sx1 - cx));
+        if (height - yHole > 0.015) solids.push({ x0: sx0, x1: sx1, y0: yHole, y1: height });
+      }
+    } else if (height - hole.y1 > 0.02) {
+      solids.push({ x0, x1, y0: hole.y1, y1: height });
+    }
   }
   return solids;
 }

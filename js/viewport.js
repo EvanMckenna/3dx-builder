@@ -7,6 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { poseFromObject, dirFromYaw, applyEuler } from "./transform.js";
 import { viewColor, shade } from "./materials.js";
 import { itemFootprint, roomWalls, roomPoints, outwardNormal } from "./generate.js";
+import { archProfile, packItem, faceYaw } from "./pack.js";
 import { plantStandIn } from "./plants.js";
 import { ensureCCW } from "./geom.js";
 
@@ -425,6 +426,7 @@ export function createViewport(canvas, handlers = {}) {
 
   function addObjectMesh(obj, owner, grey, index) {
     const pose = poseFromObject(obj);
+    if (obj._archReveal) return;
     if (pose.kind === "plant" && obj.n !== "plant_1") {
       const mesh = plantMesh(obj);
       mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
@@ -575,14 +577,55 @@ export function createViewport(canvas, handlers = {}) {
     }
   }
 
-  function setScene(groups, selection) {
+  function     setScene(groups, selection, rooms, view) {
     clearContent();
     let i = 0;
     for (const group of groups) {
       for (const obj of group.objects) addObjectMesh(obj, { kind: group.kind, id: group.id }, group.grey, i++);
     }
+    drawArchLiners(rooms, view);
     drawSelection(selection);
     applyDim();
+  }
+
+  function drawArchLiners(rooms, view) {
+    for (const room of rooms || []) {
+      const pts = ensureCCW(roomPoints(room));
+      const walls = roomWalls(room);
+      for (const op of room.openings || []) {
+        const pack = op.pack ? packItem(op.pack) : null;
+        const arch = pack ? archProfile(pack) : null;
+        if (!arch) continue;
+        const crown = Math.max(...arch.samples.map((s) => s.y));
+        const round = crown >= arch.spring + arch.radius - 0.12;
+        const wall = walls.find((w) => w.index === op.wallIndex);
+        if (!wall) continue;
+        if (view?.mode === "down" || (view?.mode === "cutaway" && view.camera && (view.camera[0] - wall.mid[0]) * outwardNormal(wall, pts)[0] + (view.camera[1] - wall.mid[1]) * outwardNormal(wall, pts)[1] > 0.02)) continue;
+        const inward = [-outwardNormal(wall, pts)[0], -outwardNormal(wall, pts)[1]];
+        const along = op.t * wall.len;
+        const wx = wall.a[0] + (wall.dx / wall.len) * along;
+        const wz = wall.a[1] + (wall.dz / wall.len) * along;
+        const shape = new THREE.Shape();
+        const r = arch.radius;
+        const band = 0.07;
+        if (round) {
+          shape.absarc(0, 0, r + band, Math.PI, 0, true);
+          shape.absarc(0, 0, Math.max(0.05, r - 0.035), 0, Math.PI, false);
+        } else {
+          const pts = arch.samples;
+          shape.moveTo(pts[0].x, pts[0].y - arch.spring);
+          for (const pt of pts) shape.lineTo(pt.x, pt.y - arch.spring);
+          for (let i = pts.length - 1; i >= 0; i--) shape.lineTo(pts[i].x, pts[i].y - arch.spring + band);
+          shape.closePath();
+        }
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: (room.thickness || 0.15) + 0.03, bevelEnabled: false, curveSegments: 32 });
+        const mat = new THREE.MeshStandardMaterial({ color: viewColor(room.wallMaterial || "plaster_1", 0xe8e0d2), roughness: 0.86 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(wx + inward[0] * ((room.thickness || 0.15) / 2 + 0.012), (room.baseY || 0) + arch.spring, wz + inward[1] * ((room.thickness || 0.15) / 2 + 0.012));
+        mesh.rotation.y = THREE.MathUtils.degToRad(faceYaw(inward));
+        content.add(mesh);
+      }
+    }
   }
 
   function applyDim() {

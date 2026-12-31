@@ -339,7 +339,7 @@ function refresh() {
     kind: state.selection?.kind,
     item: selectedItem(),
     room: state.selection?.kind === "room" ? selectedRoom() : null,
-  });
+  }, state.rooms, viewState());
   const n = sceneObjectCount(state);
   countEl.textContent = `${n} object${n === 1 ? "" : "s"}`;
   document.getElementById("wall-label").textContent = WALL_LABELS[state.wallMode];
@@ -1054,6 +1054,7 @@ function placePackOpening(type, x, z) {
     width: size.width,
     height: size.height,
     sill: size.sill,
+    arch: size.arch || null,
     style: "panel",
     hinge: "left",
     open: 55,

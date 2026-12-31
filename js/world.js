@@ -5,6 +5,7 @@ function stripMeta(obj) {
   const next = { ...obj };
   delete next._role;
   delete next._wall;
+  delete next._archReveal;
   if (next.objects) next.objects = next.objects.map(stripMeta);
   return next;
 }
