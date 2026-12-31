@@ -197,7 +197,7 @@ export function createViewport(canvas, handlers = {}) {
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
+  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40);
   const sphGeo = new THREE.SphereGeometry(0.5, 24, 16);
   const marbleMap = marbleTexture();
 
@@ -352,13 +352,32 @@ export function createViewport(canvas, handlers = {}) {
   function plantMesh(obj) {
     const stand = plantStandIn(obj.n, obj.s || [1, 1, 1]);
     const group = new THREE.Group();
-    const green = new THREE.MeshStandardMaterial({ color: 0x6f8f62, roughness: 0.86 });
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(stand.r * 0.12, stand.r * 0.16, stand.h * 0.45, 7), green);
-    stem.position.y = stand.h * 0.22;
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(stand.r, 8, 6), green);
-    crown.scale.set(1, stand.kind === "wheat" ? 1.6 : 0.72, 1);
-    crown.position.y = stand.h * 0.62;
-    group.add(stem, crown);
+    const green = new THREE.MeshStandardMaterial({ color: stand.kind === "wheat" ? 0x8a7a42 : 0x5f7d52, roughness: 0.9 });
+    if (stand.kind === "tree") {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, stand.h * 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x6a5340, roughness: 0.86 }));
+      trunk.position.y = stand.h * 0.22;
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(stand.r * 0.7, 10, 8), green);
+      crown.position.y = stand.h * 0.62;
+      crown.scale.y = 0.85;
+      group.add(trunk, crown);
+    } else if (stand.kind === "bush") {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(stand.r * 0.42, 8, 6), green);
+        leaf.position.set(Math.cos(a) * stand.r * 0.28, stand.h * 0.42, Math.sin(a) * stand.r * 0.28);
+        group.add(leaf);
+      }
+    } else {
+      const blades = stand.kind === "wheat" ? 9 : 7;
+      for (let i = 0; i < blades; i++) {
+        const a = (i / blades) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, stand.h * (stand.kind === "wheat" ? 0.95 : 0.7), 0.02), green);
+        blade.position.set(Math.cos(a) * stand.r * 0.22, stand.h * 0.38, Math.sin(a) * stand.r * 0.22);
+        blade.rotation.z = Math.cos(a) * 0.35;
+        blade.rotation.x = Math.sin(a) * 0.35;
+        group.add(blade);
+      }
+    }
     group.position.set(obj.p[0], obj.p[1], obj.p[2]);
     group.rotation.y = THREE.MathUtils.degToRad((obj.r && obj.r[1]) || 0);
     group.userData.plant = true;
@@ -751,7 +770,7 @@ export function createViewport(canvas, handlers = {}) {
       if (!savedCam) {
         savedCam = { pos: camera.position.clone(), target: controls.target.clone() };
       }
-      const target = new THREE.Vector3(item.x, 0.42 + (item.elev || 0) + (item.baseY || 0), item.z);
+      const target = new THREE.Vector3(item.x + 0.35, 0.42 + (item.elev || 0) + (item.baseY || 0), item.z);
       const fov = THREE.MathUtils.degToRad(camera.fov);
       const dist = Math.max(1.15, (span * 0.92) / Math.tan(fov / 2));
       const dir = camera.position.clone().sub(controls.target).normalize();

@@ -729,13 +729,13 @@ export function styledLivingRoom(cx = 0, cz = 0, extra = {}) {
     { id: `win-${Math.random().toString(36).slice(2, 7)}`, kind: "window", wallIndex: 2, t: 0.5, width: 1.6, height: 1.25, sill: 0.9 },
   );
   const items = [
-    { ...defaultItem("rug", cx + 0.1, cz + 0.05), width: 2.8, depth: 2.0, baseY: extra.baseY || 0 },
-    { ...defaultItem("lsofa", cx - 0.1, cz + 1.05), yaw: 180, width: 3.29, chaise: "none", livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
-    { ...defaultItem("coffee", cx + 0.05, cz - 0.15), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
-    { ...defaultItem("bookshelf", cx - 2.45, cz - 0.15), yaw: 90, width: 1.3, livedIn: 4, seed: 5, baseY: extra.baseY || 0 },
-    { ...defaultItem("armchair", cx + 1.55, cz + 0.85), yaw: 200, livedIn: 1, seed: 3, baseY: extra.baseY || 0 },
-    { ...defaultItem("tallcyl", cx + 2.2, cz - 1.35), plant: "plant_1", livedIn: 2, seed: 8, baseY: extra.baseY || 0 },
-    { ...defaultItem("tablepot", cx + 0.42, cz - 0.15), plant: "GrS3", plantScale: 0.28, plantHeight: 0.32, baseY: extra.baseY || 0 },
+    { ...defaultItem("rug", cx, cz + 0.15), width: 3.2, depth: 2.3, baseY: extra.baseY || 0 },
+    { ...defaultItem("lsofa", cx, cz + 1.15), yaw: 180, width: 3.29, chaise: "none", livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
+    { ...defaultItem("coffee", cx, cz - 0.05), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
+    { ...defaultItem("sideboard", cx - 2.35, cz - 0.55), yaw: 90, livedIn: 5, seed: 4, baseY: extra.baseY || 0 },
+    { ...defaultItem("armchair", cx + 1.7, cz + 0.55), yaw: 220, livedIn: 2, seed: 3, baseY: extra.baseY || 0 },
+    { ...defaultItem("tallcyl", cx + 2.35, cz - 1.55), plant: "plant_1", livedIn: 1, seed: 8, baseY: extra.baseY || 0 },
+    { ...defaultItem("tablelamp", cx - 2.35, cz + 0.85), baseY: extra.baseY || 0 },
   ];
   return { room, items };
 }

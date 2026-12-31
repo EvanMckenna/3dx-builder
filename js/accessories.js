@@ -40,6 +40,7 @@ function stack(h, x, y, z, colors, yaw = 0) {
 function tray(h, x, y, z, yaw = 0) {
   h.boxCh(x, y, z, 0.34, 0.22, 0.024, [0.62, 0.52, 0.38], MAT.walnut, yaw);
   h.box(x, y + 0.018, z, 0.3, 0.18, 0.02, [0.7, 0.6, 0.44], MAT.floorWood, yaw);
+  for (let i = -2; i <= 2; i++) h.box(x, y + 0.02, z + i * 0.03, 0.28, 0.02, 0.02, [0.58, 0.48, 0.34], MAT.walnut, yaw);
   h.cyl(x - 0.15, y + 0.01, z, 0.03, 0.04, WALNUT, MAT.walnut);
   h.cyl(x + 0.15, y + 0.01, z, 0.03, 0.04, WALNUT, MAT.walnut);
 }
@@ -182,7 +183,7 @@ function kitchenVignette(h, item, level) {
 }
 
 function consoleVignette(h, item, level, layout) {
-  const y = 0.76;
+  const y = 0.748;
   const W = item.width || 2.2;
   if (level >= 1) {
     h.box(0, y, -0.18, Math.min(1.3, W * 0.6), 0.03, 0.7, [0.9, 0.88, 0.84], MAT.plaster);
@@ -243,10 +244,15 @@ export function addLivedIn(h, item, fp) {
   else if (item.type === "dining") diningVignette(h, item, level);
   else if (item.type === "bookshelf") shelfVignette(h, item, level);
   else if (item.type === "lsofa" || item.type === "armchair") {
-    const y = item.type === "lsofa" ? 0.4 : 0.4;
-    if (level >= 1) h.sofa2(-0.28, y - 0.02, -0.08, 0.36, 0.16, 0.28, SAGE, MAT.fabric);
-    if (level >= 2) h.sofa2(0.3, y - 0.02, -0.06, 0.34, 0.16, 0.26, TERR, MAT.fabric);
-    if (level >= 3) h.boxCh(0.02, y - 0.03, -0.12, 0.38, 0.14, 0.16, CREAM, MAT.throw);
+    const y = 0.42;
+    if (level >= 1) h.tilted("Sofa2", [-0.42, y + 0.12, -0.16], 0.34, 0.16, 0.32, SAGE, MAT.fabric, 258, 16, 0);
+    if (level >= 2) h.tilted("Sofa2", [0.38, y + 0.12, -0.14], 0.32, 0.16, 0.3, TERR, MAT.fabric, 258, -14, 0);
+    if (level >= 3) h.tilted("Sofa2", [-0.08, y + 0.1, -0.12], 0.3, 0.14, 0.26, CREAM, MAT.fabric, 260, 8, 0);
+    if (level >= 4) {
+      const arm = (item.width || 3.29) / 2 - 0.12;
+      h.boxCh(arm, y - 0.02, 0.02, 0.28, 0.36, 0.04, [0.78, 0.7, 0.6], MAT.throw);
+      h.boxCh(arm + 0.1, 0.18, 0.02, 0.04, 0.34, 0.28, [0.78, 0.7, 0.6], MAT.throw);
+    }
   }
 
   mark(h, start, level);

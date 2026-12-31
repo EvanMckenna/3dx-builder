@@ -117,6 +117,51 @@ export function exportWorld(state, origin) {
   };
 }
 
+function digitBoxes(n, x, z) {
+  const strokes = {
+    0: [[0, 0.7, 0.16, 0.04], [0, 0, 0.16, 0.04], [-0.06, 0.35, 0.04, 0.7], [0.06, 0.35, 0.04, 0.7]],
+    1: [[0.02, 0.35, 0.04, 0.7]],
+    2: [[0, 0.7, 0.16, 0.04], [0.06, 0.52, 0.04, 0.32], [0, 0.35, 0.16, 0.04], [-0.06, 0.18, 0.04, 0.32], [0, 0, 0.16, 0.04]],
+    3: [[0, 0.7, 0.16, 0.04], [0.06, 0.35, 0.04, 0.7], [0, 0.35, 0.16, 0.04], [0, 0, 0.16, 0.04]],
+    4: [[-0.06, 0.52, 0.04, 0.36], [0, 0.35, 0.16, 0.04], [0.06, 0.35, 0.04, 0.7]],
+    5: [[0, 0.7, 0.16, 0.04], [-0.06, 0.52, 0.04, 0.32], [0, 0.35, 0.16, 0.04], [0.06, 0.18, 0.04, 0.32], [0, 0, 0.16, 0.04]],
+    6: [[0, 0.7, 0.16, 0.04], [-0.06, 0.35, 0.04, 0.7], [0, 0.35, 0.16, 0.04], [0.06, 0.18, 0.04, 0.32], [0, 0, 0.16, 0.04]],
+    7: [[0, 0.7, 0.16, 0.04], [0.06, 0.35, 0.04, 0.7]],
+    8: [[0, 0.7, 0.16, 0.04], [0, 0.35, 0.16, 0.04], [0, 0, 0.16, 0.04], [-0.06, 0.35, 0.04, 0.7], [0.06, 0.35, 0.04, 0.7]],
+    9: [[0, 0.7, 0.16, 0.04], [0, 0.35, 0.16, 0.04], [-0.06, 0.52, 0.04, 0.32], [0.06, 0.35, 0.04, 0.7], [0, 0, 0.16, 0.04]],
+  };
+  return (strokes[n] || strokes[0]).map(([dx, y, w, h]) => ({
+    n: "Box",
+    p: [x + dx, y, z],
+    r: [270, 0, 0],
+    s: [w, 0.02, h],
+    c: [0.2, 0.2, 0.2],
+    m: "plaster_1",
+  }));
+}
+
+export function plantCalibrationWorld(origin = [0, 0, 0]) {
+  const names = ["GrS1", "GrS2", "GrS3", "GrS4", "GrS5", "GrS6", "GrS7", "GrS8", "GrS9", "Bush1"];
+  const objects = [];
+  names.forEach((name, i) => {
+    const x = origin[0] + i * 2.2;
+    const z = origin[2];
+    objects.push({ n: "Box", p: [x, origin[1], z], r: [270, 0, 0], s: [1, 1, 1], c: [0.85, 0.82, 0.76], m: "plaster_1" });
+    objects.push({ n: name, p: [x + 1.1, origin[1], z], r: [270, 0, 0], s: [1, 1, 1] });
+    const label = name === "Bush1" ? 0 : Number(name.slice(3));
+    objects.push(...digitBoxes(label, x + 1.1, z - 0.7).map((b) => ({ ...b, p: [b.p[0], b.p[1] + origin[1], b.p[2]] })));
+  });
+  const bounds = worldBounds(objects);
+  return {
+    respawn: respawnInFront(bounds),
+    ambient: DEFAULT_AMBIENT.slice(),
+    oceanlevel: 0.0,
+    weather: "Sunny",
+    valuetype: "float",
+    objects,
+  };
+}
+
 export function downloadWorld(world, filename = "room-builder.world") {
   const blob = new Blob([serializeWorld(world)], { type: "application/json" });
   const url = URL.createObjectURL(blob);

@@ -14,7 +14,7 @@ import {
   FLOOR_T,
 } from "./generate.js";
 import { rectFromDrag, snap, snapPoint, closestOnSegment, dist, pointInPoly, ensureCCW, polyBounds } from "./geom.js";
-import { buildPickables, exportWorld, downloadWorld, parseWorld, sceneObjectCount } from "./world.js";
+import { buildPickables, exportWorld, downloadWorld, parseWorld, sceneObjectCount, plantCalibrationWorld } from "./world.js";
 import { dirFromYaw, clamp } from "./transform.js";
 import { MAT } from "./materials.js";
 import { plantsForPot, plantSizeUnverified, PLANTER_TYPES } from "./plants.js";
@@ -645,7 +645,12 @@ function renderProps() {
       coffee: "Coffee table",
       lsofa: "Modular sofa",
       atriumsofa: "Atrium sofa",
-      armchair: "Bouclé chair",
+      armchair: "Armchair",
+      tallcyl: "Tall floor planter",
+      bowlplanter: "Wide bowl planter",
+      sqplanter: "Square concrete planter",
+      tablepot: "Tabletop pot",
+      pairvase: "Pair of floor vases",
       sidetable: "Side table",
       island: "Kitchen island",
       kitchenrun: "Kitchen run",
@@ -955,9 +960,7 @@ function positionOverlays() {
     const right = Math.max(...corners.map((c) => c.x));
     const left = Math.min(...corners.map((c) => c.x));
     const top = Math.min(...corners.map((c) => c.y));
-    const cardW = 260;
-    if (right + cardW + 24 < window.innerWidth) placeCard(right + 16, top);
-    else placeCard(left - cardW - 16, top);
+    placeCard(window.innerWidth - 292, 96);
   } else if (room) {
     const pts = roomPoints(room);
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -1602,6 +1605,10 @@ document.getElementById("accent-color").addEventListener("input", (ev) => {
   viewport.setAccent(accentNumber());
 });
 document.getElementById("btn-export").addEventListener("click", () => document.getElementById("export-dialog").showModal());
+document.getElementById("btn-plant-cal")?.addEventListener("click", () => {
+  const fd = new FormData(document.getElementById("export-form"));
+  downloadWorld(plantCalibrationWorld([Number(fd.get("x") || 0), Number(fd.get("y") || 0), Number(fd.get("z") || 0)]), "plant-calibration.world");
+});
 document.getElementById("export-form").addEventListener("submit", (ev) => {
   if (ev.submitter?.value !== "ok") return;
   const fd = new FormData(ev.target);

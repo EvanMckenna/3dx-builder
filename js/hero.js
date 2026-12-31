@@ -133,56 +133,52 @@ function finish(h, item) {
 
 function modularSofa(item) {
   const h = new Hero(item);
-  const high = highOf(item);
-  const seats = Math.max(2, Math.min(4, Math.round(((item.width || 3.29) - 0.44) / 0.95)));
+  const seats = Math.max(2, Math.min(4, Math.round(((item.width || 3.29) - 0.4) / 0.95)));
+  const gap = 0.004;
   const moduleW = 0.95;
-  const armW = 0.22;
-  const depth = 1.05;
-  const inner = seats * moduleW;
+  const armW = 0.2;
+  const depth = 1.02;
+  const inner = seats * moduleW + (seats - 1) * gap;
   const width = inner + armW * 2;
   const chaise = item.chaise === "left" || item.chaise === "right" ? item.chaise : "none";
   const flip = chaise === "left" ? -1 : 1;
   const oat = [0.86, 0.8, 0.72];
   const oatHi = [0.9, 0.85, 0.77];
   const mat = MAT.fabric;
-  const plinthH = 0.03;
-  const bodyY = 0.03;
-  const bodyH = 0.2;
-  const seatY = 0.21;
-  const seatH = 0.22;
-  const z0 = chaise === "none" ? 0 : -0.38;
+  const z0 = chaise === "none" ? 0 : -0.36;
+  const bodyY = 0.028;
+  const bodyH = 0.24;
+  const seatY = 0.24;
+  const seatH = 0.19;
+  const armH = 0.56;
 
-  h.box(0, 0.0, z0, width - 0.28, depth - 0.28, plinthH, WALNUT, MAT.walnut);
+  h.box(0, 0, z0, width - 0.22, depth - 0.22, 0.028, WALNUT, MAT.walnut);
+  h.boxCh(0, bodyY, z0, width - 0.02, depth, bodyH, oat, mat);
   if (chaise !== "none") {
-    h.box(flip * (inner / 2 - moduleW / 2), 0.0, z0 + 0.72, moduleW - 0.16, 0.58, plinthH, WALNUT, MAT.walnut);
+    const cx = flip * (inner / 2 - moduleW / 2);
+    h.box(cx, 0, z0 + 0.7, moduleW - 0.08, 0.62, 0.028, WALNUT, MAT.walnut);
+    h.boxCh(cx, bodyY, z0 + 0.72, moduleW, 0.78, bodyH, oat, mat);
   }
 
-  if (!high) {
-    h.boxCh(0, bodyY, z0, inner + 0.04, depth - 0.04, bodyH, oat, mat);
-    h.sofa2(0, seatY, z0 + 0.06, inner, 0.84, seatH, oatHi, mat);
-    h.boxCh(0, 0.35, z0 - depth / 2 + 0.16, inner, 0.18, 0.48, oat, mat);
-    for (const side of [-1, 1]) h.boxCh(side * (width / 2 - armW / 2), bodyY, z0, armW, depth, 0.57, oat, mat);
-  } else {
-    for (let i = 0; i < seats; i++) {
-      const x = -inner / 2 + moduleW * (i + 0.5);
-      h.boxCh(x, bodyY, z0, moduleW + 0.03, depth, bodyH, oat, mat);
-      h.sofa2(x, seatY, z0 + 0.1, moduleW + 0.01, 0.8, seatH, oatHi, mat);
-      h.boxCh(x, 0.34, z0 - depth / 2 + 0.1, moduleW + 0.02, 0.12, 0.4, oat, mat);
-      h.tilted("Sofa2", [x, 0.52, z0 - 0.24], moduleW - 0.08, 0.22, 0.46, oat, mat, 254, 0, 0);
-    }
-    for (const side of [-1, 1]) {
-      h.boxCh(side * (width / 2 - armW / 2), bodyY, z0, armW, depth, 0.57, oat, mat);
-    }
+  for (let i = 0; i < seats; i++) {
+    const x = -inner / 2 + moduleW / 2 + i * (moduleW + gap);
+    h.sofa2(x, seatY, z0 + 0.06, moduleW, 0.8, 0.2, oatHi, mat);
+    const backZ = z0 - depth / 2 + 0.18;
+    h.tilted("Sofa2", [x, 0.62, backZ], moduleW - 0.03, 0.26, 0.5, oat, mat, 256, 0, 0);
+  }
+  for (const side of [-1, 1]) {
+    const ax = side * (width / 2 - armW / 2);
+    h.boxCh(ax, bodyY, z0, armW, depth, armH, oat, mat);
+    h.boxCh(ax, bodyY + armH - 0.04, z0, armW - 0.02, depth - 0.04, 0.05, oatHi, mat);
   }
 
   if (chaise !== "none") {
     const x = flip * (inner / 2 - moduleW / 2);
-    h.boxCh(x, bodyY, z0 + 0.78, moduleW + 0.02, 0.82, bodyH, oat, mat);
-    h.sofa2(x, seatY, z0 + 0.78, moduleW - 0.02, 0.78, seatH, oatHi, mat);
-    h.trigger("sofa_ph", x, 0.06, z0 + 0.78, flip > 0 ? 180 : 0);
+    h.sofa2(x, seatY, z0 + 0.74, moduleW - 0.01, 0.74, seatH, oatHi, mat);
+    h.trigger("sofa_ph", x, 0.06, z0 + 0.74, flip > 0 ? 180 : 0);
   }
 
-  h.trigger("sofa_ph", 0, 0.06, z0 + 0.02, 270);
+  h.trigger("sofa_ph", 0, 0.06, z0 + 0.04, 270);
   return finish(h, item);
 }
 
@@ -347,17 +343,15 @@ function coffeeTable(item) {
   const W = clamp(item.width || 1.2, 0.8, 1.8);
   const D = clamp(item.depth || 0.7, 0.5, 1.0);
   const top = 0.42;
-  const slab = 0.04;
-  h.boxCh(0, top - slab, 0, W, D, slab, MARBLE, MAT.marble);
-  const lx = W / 2 - 0.08;
-  const lz = D / 2 - 0.08;
+  h.boxCh(0, top - 0.028, 0, W, D, 0.028, MARBLE, MAT.marble);
+  h.box(0, top - 0.046, 0, W - 0.03, D - 0.03, 0.02, [0.9, 0.88, 0.84], MAT.marble);
+  const lx = W / 2 - 0.07;
+  const lz = D / 2 - 0.07;
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      h.box(sx * lx, 0, sz * lz, 0.05, 0.05, top - slab + 0.005, WALNUT, MAT.walnut);
-    }
+    for (const sz of [-1, 1]) h.box(sx * lx, 0, sz * lz, 0.038, 0.038, top - 0.04, WALNUT, MAT.walnut);
   }
-  h.box(0, 0.12, lz, W - 0.12, 0.04, 0.03, WALNUT, MAT.walnut);
-  h.box(0, 0.12, -lz, W - 0.12, 0.04, 0.03, WALNUT, MAT.walnut);
+  h.box(0, 0.1, lz, W - 0.12, 0.028, 0.024, WALNUT, MAT.walnut);
+  h.box(0, 0.1, -lz, W - 0.12, 0.028, 0.024, WALNUT, MAT.walnut);
   return finish(h, item);
 }
 
@@ -491,11 +485,15 @@ function island(item) {
 }
 
 function stoolAt(h, x, z) {
+  const seat = 0.65;
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) h.box(x + sx * 0.16, 0, z + sz * 0.14, 0.03, 0.03, 0.58, BRASS, MAT.copper);
+    for (const sz of [-1, 1]) h.box(x + sx * 0.14, 0, z + sz * 0.13, 0.026, 0.026, seat, WALNUT, MAT.walnut);
   }
-  h.soft(x, 0.58, z, 0.42, 0.38, 0.08, CREAM, MAT.fabric);
-  h.soft(x, 0.66, z + 0.16, 0.36, 0.05, 0.18, LINEN, MAT.leather);
+  h.box(x, 0.2, z + 0.13, 0.28, 0.022, 0.022, WALNUT, MAT.walnut);
+  h.box(x, 0.2, z - 0.13, 0.28, 0.022, 0.022, WALNUT, MAT.walnut);
+  h.box(x + 0.14, 0.2, z, 0.022, 0.26, 0.022, WALNUT, MAT.walnut);
+  h.box(x - 0.14, 0.2, z, 0.022, 0.26, 0.022, WALNUT, MAT.walnut);
+  h.boxCh(x, seat, z, 0.36, 0.34, 0.035, [0.78, 0.68, 0.54], MAT.walnut);
   h.trigger("chair_ph", x, 0.06, z, 90);
 }
 
@@ -562,18 +560,24 @@ function dining(item) {
 function sideboard(item) {
   const h = new Hero(item);
   const W = clamp(item.width || 2.2, 1.2, 3.4);
-  const doors = Math.max(2, Math.round(W / 0.55));
-  h.box(0, 0.08, 0, W - 0.08, 0.4, 0.08, WALNUT, MAT.walnut);
-  h.box(0, 0.16, 0, W, 0.46, 0.6, WALNUT, MAT.walnut);
-  const dw = W / doors;
-  for (let i = 0; i < doors; i++) {
-    const x = -W / 2 + dw * (i + 0.5);
-    h.box(x, 0.2, 0.22, dw - 0.03, 0.024, 0.5, [0.58, 0.46, 0.36], MAT.walnut);
-    h.box(x, 0.42, 0.24, 0.08, 0.02, 0.02, BRASS, MAT.copper);
+  const D = 0.46;
+  const doors = Math.max(3, Math.round(W / 0.55));
+  h.box(0, 0, 0, W - 0.16, D - 0.12, 0.04, WALNUT, MAT.walnut);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) h.box(sx * (W / 2 - 0.08), 0.03, sz * (D / 2 - 0.07), 0.035, 0.035, 0.16, WALNUT, MAT.walnut);
   }
-  h.light("LightP", -W * 0.28, 1.05, 0.05, 0.18, LIGHT_AMBER);
-  h.cyl(-W * 0.28, 0.74, 0.02, 0.12, 0.16, CREAM, MAT.plaster);
-  h.cyl(-W * 0.28, 0.9, 0.02, 0.22, 0.16, CREAM, MAT.fabric);
+  h.box(0, 0.18, 0, W - 0.04, D - 0.04, 0.54, [0.78, 0.66, 0.52], MAT.walnut);
+  h.box(0, 0.72, 0, W + 0.04, D + 0.03, 0.028, [0.82, 0.7, 0.54], MAT.walnut);
+  const dw = (W - 0.08) / doors;
+  for (let i = 0; i < doors; i++) {
+    const x = -W / 2 + 0.04 + dw * (i + 0.5);
+    h.box(x, 0.22, D / 2 - 0.012, dw - 0.016, 0.022, 0.46, [0.66, 0.54, 0.42], MAT.walnut);
+    const slats = 5;
+    for (let s = 0; s < slats; s++) {
+      h.box(x - dw / 2 + 0.04 + s * ((dw - 0.08) / slats), 0.24, D / 2 + 0.002, 0.02, 0.02, 0.42, [0.58, 0.46, 0.36], MAT.walnut);
+    }
+    h.box(x + dw * 0.28, 0.42, D / 2 + 0.012, 0.07, 0.02, 0.02, BRASS, MAT.copper);
+  }
   return finish(h, item);
 }
 
@@ -748,9 +752,9 @@ function tallCylinderPlanter(item) {
   const body = 0.68 * s;
   h.cyl(0, 0, 0, dia + 0.04 * s, 0.04 * s, [0.78, 0.74, 0.68], MAT.plaster);
   h.cyl(0, 0.03 * s, 0, dia, body, [0.9, 0.87, 0.82], MAT.plaster);
-  if (high) h.cyl(0, 0.03 * s + body - 0.03 * s, 0, dia + 0.03 * s, 0.03 * s, BRASS, MAT.copper);
-  const soilY = 0.03 * s + body - 0.05 * s;
-  h.cyl(0, soilY, 0, dia - 0.06 * s, 0.03 * s, SOIL, MAT.concrete);
+  if (high) h.cyl(0, 0.03 * s + body - 0.025 * s, 0, dia + 0.02 * s, 0.025 * s, BRASS, MAT.copper);
+  const soilY = 0.03 * s + body - 0.08 * s;
+  h.cyl(0, soilY, 0, dia - 0.14 * s, 0.03 * s, SOIL, MAT.concrete);
   plantInPot(h, item, 0, 0, soilY + 0.03 * s);
   planterLivedIn(h, item, 0, soilY + 0.028 * s, dia * 0.42);
   return h.objs;
@@ -764,8 +768,8 @@ function bowlPlanter(item) {
   h.cyl(0, 0, 0, dia, 0.08 * s, [0.7, 0.66, 0.6], MAT.concrete);
   h.cyl(0, 0.06 * s, 0, dia - 0.04 * s, 0.16 * s, [0.86, 0.82, 0.76], MAT.plaster);
   if (high) h.cyl(0, 0.2 * s, 0, dia, 0.028 * s, BRASS, MAT.copper);
-  const soilY = 0.18 * s;
-  h.cyl(0, soilY, 0, dia - 0.1 * s, 0.03 * s, SOIL, MAT.concrete);
+  const soilY = 0.16 * s;
+  h.cyl(0, soilY, 0, dia - 0.12 * s, 0.028 * s, SOIL, MAT.concrete);
   plantInPot(h, item, 0, 0, soilY + 0.03 * s);
   planterLivedIn(h, item, 0, soilY + 0.028 * s, dia * 0.38);
   return h.objs;
@@ -779,8 +783,8 @@ function squarePlanter(item) {
   h.box(0, 0, 0, w + 0.04 * s, w + 0.04 * s, 0.04 * s, [0.62, 0.6, 0.56], MAT.concrete);
   h.boxCh(0, 0.03 * s, 0, w, w, 0.4 * s, [0.74, 0.72, 0.68], MAT.concrete);
   if (high) h.box(0, 0.41 * s, 0, w + 0.02 * s, w + 0.02 * s, 0.024 * s, BRASS, MAT.copper);
-  const soilY = 0.38 * s;
-  h.box(0, soilY, 0, w - 0.08 * s, w - 0.08 * s, 0.03 * s, SOIL, MAT.concrete);
+  const soilY = 0.36 * s;
+  h.box(0, soilY, 0, w - 0.1 * s, w - 0.1 * s, 0.028 * s, SOIL, MAT.concrete);
   plantInPot(h, item, 0, 0, soilY + 0.03 * s);
   planterLivedIn(h, item, 0, soilY + 0.028 * s, w * 0.32);
   return h.objs;
@@ -793,8 +797,8 @@ function tablePot(item) {
   h.cyl(0, 0, 0, 0.14 * s, 0.03 * s, [0.78, 0.74, 0.68], MAT.plaster);
   h.cyl(0, 0.02 * s, 0, 0.16 * s, 0.16 * s, [0.92, 0.88, 0.82], MAT.plaster);
   if (high) h.cyl(0, 0.16 * s, 0, 0.17 * s, 0.022 * s, BRASS, MAT.copper);
-  const soilY = 0.15 * s;
-  h.cyl(0, soilY, 0, 0.11 * s, 0.024 * s, SOIL, MAT.concrete);
+  const soilY = 0.13 * s;
+  h.cyl(0, soilY, 0, 0.1 * s, 0.024 * s, SOIL, MAT.concrete);
   plantInPot(h, item, 0, 0, soilY + 0.024 * s);
   planterLivedIn(h, item, 0, soilY + 0.022 * s, 0.06 * s);
   return h.objs;
