@@ -1,6 +1,7 @@
 import { PACK_ITEMS } from "./pack_data.js";
 import { localToWorld } from "./transform.js";
 import { livedInWorldParts } from "./placement.js";
+import { generateModularParts, modularSpec } from "./modular.js";
 
 export const PACK_BY_ID = new Map(PACK_ITEMS.map((item) => [item.id, item]));
 
@@ -102,9 +103,10 @@ function placePart(part, item) {
 export function generatePackItem(item) {
   const tpl = packTemplate(item);
   if (!tpl) return null;
-  const source = item.trimOnly || item.openingFit
+  const modular = !item.trimOnly && !item.openingFit && modularSpec(item.type) ? generateModularParts(item, tpl.parts) : null;
+  const source = modular || (item.trimOnly || item.openingFit
     ? tpl.parts.filter((part) => !isShowroomWall(part) && !(item.openingFit && isArchFiller(part)))
-    : tpl.parts;
+    : tpl.parts);
   const out = source.map((part) => {
     const placed = placePart(part, item);
     if (item.openingFit && part.r && part.s && Math.abs((part.r[0] ?? 270) - 270) > 4 && Math.abs(part.s[2]) < 0.28) placed._archReveal = true;

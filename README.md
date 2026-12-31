@@ -1,71 +1,186 @@
-# Roomwright
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fr.md">Français</a> · <a href="README.zh-Hans.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-A static, browser-based room builder for 3DXChat. Draw rooms, place lived-in furniture made from the game’s primitives, and export a `.world` file to Merge into an existing world.
+# Three.js House Builder
 
-No server and no build step. Three.js loads from a CDN import map.
+[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ch-bas.github.io/threejs-sims-house-builder/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)](tsconfig.json)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org)
 
-## Run locally
+A lightweight, open-source house builder that runs entirely in the
+browser. Lay out a lot, raise walls, add floors, stairs and a roof, furnish
+every room, then walk through it in first person or export the plan for print
+and CAD. Play it as a game, building homes for clients who move in and rate
+them, or just build your own. The app speaks ten languages.
 
-ES modules cannot load from `file://`. Serve the folder:
+Built with Next.js 15, React 18, raw Three.js and Tailwind CSS. No backend and
+no account: your house is saved in your browser, and you share it by sending a
+link.
+
+**[Open the app](https://ch-bas.github.io/threejs-sims-house-builder/)**
+
+![The editor in 3D: a furnished two-storey house at golden hour with the walls cut away, and a garden with a patio, deck, pond and pool](docs/images/editor-3d.png)
+
+| | |
+|---|---|
+| ![The house at night with the lamps lit and residents walking through the kitchen and living room](docs/images/night.png) | ![Walking through the house in first person, across the living room to the garden doors](docs/images/explore.png) |
+| ![The 2D plan of the ground floor with rooms, door swings, stairs, furniture and garden surfaces](docs/images/plan-2d.png) | ![The same house on a phone, with the touch dock and the catalogue strip](docs/images/phone.png) |
+
+## Features
+
+- **Game or Home builder**: choose at the start and switch in the house
+  menu; each mode keeps its own house.
+- **Architect career**: clients bring commissions with a budget, a lot and
+  wishes; on move-in day the household lives a day in the house and rates it
+  from one to three stars. Fees and reputation open new lots, catalogue pieces
+  and storeys, and a daily brief gives everyone the same client each day.
+- **Ten languages**: English, German, Turkish, French, Simplified Chinese,
+  Japanese, Indonesian, Spanish, Brazilian Portuguese and Hindi, with each
+  language's number, date and money formats.
+- **A real building**: up to four floors, each with its own height, straight,
+  winder, L- or U-shaped stairs that cut their own stairwells, a rectangular
+  or L-shaped plan, and a flat, gable or hipped roof with dormers.
+- **Walls and openings**: exterior and drawn interior walls, half walls for a
+  breakfast bar or a divider, doors and windows that cut through them, per-wall
+  paint and procedural floor and wall patterns.
+- **181 furniture items** in 12 categories, your own pieces and 3D models
+  (GLB), ready-made and your own furniture sets, themes, room templates and a
+  budget you can make strict.
+- **Editing in 3D and on the 2D plan**: drag with snapping, multi-select,
+  groups, align and distribute, copy and paste, locks, and undo/redo for
+  everything. Add text notes to the plan, and trace each storey over its own
+  floor plan image.
+- **A street around the house**: a sloped site, party-wall neighbours, a
+  seeded row of houses and a recessed entrance.
+- **Walkthrough**: walk the house in first person, up the stairs and out onto
+  the street, with a thumb stick on touch screens. Animated people and walkers
+  share the house: they cook, eat at the table, sleep and step out into the
+  garden.
+- **Light and weather**: a continuous time of day with sun shadows, a night sky
+  and lamps, plus rain and snow. Wi-Fi and CCTV coverage overlays.
+- **Saving and sharing**: autosave, a saved-house library, share links and
+  their QR codes, automatic restore points, and backups that can add to or
+  replace what the browser holds.
+- **Garden**: patios, gravel, decks and lawns, fences round the whole lot,
+  pools, ponds and planting.
+- **Export**: JSON, inventory CSV, PNG, GLB, USDZ, SVG and DXF plans, print to
+  scale, a materials estimate with a shopping list, and AR on iPhone, iPad and
+  Android phones.
+- **Phones and tablets**: a docked touch HUD and a bottom-sheet item editor.
+
+## Documentation
+
+The [wiki](https://github.com/ch-bas/threejs-sims-house-builder/wiki) is the
+user guide:
+[Getting started](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Getting-started),
+[Building the house](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Building-the-house),
+[Furnishing](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Furnishing),
+[Floors and stairs](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Floors-and-stairs),
+[The 2D plan](https://github.com/ch-bas/threejs-sims-house-builder/wiki/The-2D-plan),
+[Walkthrough](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Walkthrough),
+[Phones and tablets](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Phones-and-tablets),
+[Saving, sharing and history](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Saving-sharing-and-history),
+[Export and print](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Export-and-print),
+[Keyboard shortcuts](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Keyboard-shortcuts) and
+[FAQ and troubleshooting](https://github.com/ch-bas/threejs-sims-house-builder/wiki/FAQ-and-troubleshooting).
+
+For contributors, the wiki explains the
+[Architecture](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Architecture),
+[Rendering](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Rendering),
+[Data safety](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Data-safety),
+[Development and testing](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Development-and-testing) and
+[Releasing](https://github.com/ch-bas/threejs-sims-house-builder/wiki/Releasing).
+Two references live in the repo because they change with the code:
+
+- [docs/architecture.md](docs/architecture.md): the module layout, file by file.
+- [docs/design-notes.md](docs/design-notes.md): why things are built the way
+  they are, and the known limitations.
+
+What each release added is in the [changelog](CHANGELOG.md).
+
+## Run it
+
+You need Node.js 22.22.2 or newer on Node 22, 24.15 or newer on Node 24, or Node 26 and later (see `.nvmrc`).
 
 ```bash
-python3 -m http.server 8080
+npm install
+npm run dev          # http://localhost:3000, or 3001 when 3000 is taken
 ```
 
-Open [http://localhost:8080](http://localhost:8080).
+The app is a static export (`output: 'export'`), so a production build is a
+folder of plain files in `out/`. `next start` can't serve it; use any static
+file server:
 
-## Deploy to GitHub Pages
-
-1. Push this repository to GitHub.
-2. In the repo settings, open **Pages**.
-3. Set the source to **Deploy from a branch**, branch `main`, folder `/` (root).
-4. Save. The site is the repository root: `index.html`, `css/`, and `js/`.
-
-All asset paths are relative, so the same files work at `https://<user>.github.io/<repo>/`.
-
-## Using the builder
-
-The editor uses a full-bleed 3D view with a bottom catalogue, a centred tool pill, and floating selection cards.
-
-1. **Build / Buy** — switch modes at the top right. In Build, click parts of the house picker to choose walls, floors, roof, openings, platforms, trim, or foundation. Hovering a part highlights it.
-2. **Room** — drag a rectangle. Walls are 2.8 m high and 0.15 m thick. The floor fills with individual planks. Half-wall rooms use a lower wall height.
-3. **Wall tool** — click corners, then double-click to close. Preset square, L, octagon, and triangle rooms drop from the catalogue.
-4. **Door / Window** — click a wall. The wall splits around the opening and gets board architraves.
-5. Buy mode — click a house room or the Lighting mark, then place a hero catalogue tile. Living includes the channel L sofa, linen sofa, atrium sofa, bouclé chair, marble coffee table, and slat TV wall. Kitchen holds the island, run, dining table, and sideboard. Bedroom holds the king bed, nightstands, and bench. Build mode holds the atrium tools: curved mezzanine, floating stair, LED cove, feature wall, fluted glass, and TV/fire wall. There is no furnished room preset. Search and **Filter items** narrow the tile grid.
-6. Select a piece to drag it. The floating widget rotates it. **R** rotates 90°, **, / .** rotate 45°, **9 / 0** raise and lower. Drag the accent handle to widen. Hold **Alt** for free placement; **F5** cycles grid snap.
-7. Select a room to show a white outline and wall arrows. Drag an arrow to push or pull that wall. Drag the room to move it with its furniture. **Ctrl-drag** along a wall deletes that wall.
-8. **Page Up / Page Down** or the wall-view button cycles walls up, cutaway, and walls down.
-9. Paint, eyedropper (**E**), platforms, floor levels, undo/redo, and the sledgehammer sit on the top pill.
-10. Selecting a piece eases the camera in. The floating card holds the Lived-in slider (0–5), Reroll, High/Low detail, tint, material, and width. Width adds sofa cushions, dining chairs, cabinet bays, and kitchen modules. A glass door wider than 1.25 m becomes a double door. Add `?dev=1` to run the gap checker.
-11. **Export .world** — enter an origin (for example your world’s respawn). Each room and item is its own group.
-12. **Import** — load an existing `.world` as grey reference boxes.
-
-**Ctrl+Z / Ctrl+Y** undo and redo. **Delete** removes the selection. The scene, including each item’s lived-in level and styling seed, is kept in the browser and in a Roomwright `.world` export.
-
-## Pivot rules used on export
-
-Every primitive goes through `js/transform.js`.
-
-- Upright pose `r = [270, yaw, 0]`, local Z up.
-- Box, BoxCh, BoxSoft1, Cylinder, and Sphere pivot at local `(0,0,0)` and grow along local `+Z`.
-- `p = [centre_x, bottom_y, centre_z]`, `s = [width, depth, height]`.
-- Positive yaw turns local `+X` toward world `−Z`.
-- Hero pieces may tint plain materials. Dark tints are avoided.
-- Lights export as `Light90`, `LightP`, and `Light45` with uniform scale. Sit and bed triggers export as `sofa_ph`, `chair_ph`, and `bed_ph`.
-- One `sofa_ph` per sofa, `y = floor + 0.06`, yawed so its long axis follows the seat.
-
-## Project layout
-
+```bash
+npm run build
+npm start # serves out/ at http://localhost:3000
 ```
-index.html
-css/app.css
-js/transform.js   pivot helper
-js/generate.js    rooms, floors, furniture, openings
-js/hero.js        hero catalogue, stretch rules, architecture tools
-js/accessories.js lived-in accessory pools
-js/check_gaps.js  floater, thin-strip, and seam checker
-js/v4items.js     earlier parametric pieces kept as fallbacks
-js/viewport.js    Three.js view
-js/world.js       export / import
-js/app.js         tools, history, UI
+
+`GITHUB_PAGES=true npm run build` builds for the GitHub Pages base path
+(`/threejs-sims-house-builder/`) instead, which a server at the root can't
+serve.
+
+## Contributing
+
+```bash
+npm run typecheck                  # tsc --noEmit
+npm run lint -- --max-warnings=0   # ESLint, as CI runs it
+npm run test                       # the Vitest unit suite
 ```
+
+CI runs all three on every pull request, and `main` only takes changes through
+a pull request that passes them. To add a furniture item, add its catalogue
+entry in `components/room-organizer/lib/constants.ts` and a mesh builder in
+`components/room-organizer/three/builders/`, registered in
+`three/furniture-builders.ts`. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+
+## Module layout
+
+Moved to [docs/architecture.md](docs/architecture.md).
+
+## Design notes
+
+Moved to [docs/design-notes.md](docs/design-notes.md).
+
+## Privacy
+
+The live site counts visits anonymously with [GoatCounter](https://www.goatcounter.com/),
+sent by the app itself: no third-party script, no cookies set or sent, and
+nothing stored to recognise you.
+
+- **Counted:** one page view per visit, as `/` or, for a share link, `/tour`;
+  the referring site (its domain only, never the page); the screen width; and a few
+  actions at most once per visit each: EXPLORE started, a photo taken, AR
+  opened or a USDZ saved, a backup saved, a share link made, a template
+  loaded.
+- **Never counted:** your house, its name or contents, the page address or the
+  share link itself (a share link carries the whole house), local development,
+  automated browsers, browsers that send Do Not Track or Global Privacy
+  Control, and anything while offline (nothing is queued or retried).
+- **To turn it off:** untick **Anonymous usage count** in Storage & backup. The
+  choice is kept on this device and stops the count at once.
+
+## License
+
+[MIT](LICENSE)
+
+People: Microsoft Rocketbox avatars (MIT License, Copyright (c) 2020 Microsoft), converted with [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). This project is not affiliated with Microsoft.
+
+### Third-party assets
+
+The deployed site lists, with their licence texts, the production
+dependency tree, the packages Next.js bundles into the browser from its own
+copies (its React build and the libraries in its polyfills), and the assets
+below, in
+[`third-party-licenses.txt`](https://ch-bas.github.io/threejs-sims-house-builder/third-party-licenses.txt),
+written at build time by `scripts/third-party-notices.mjs`.
+
+- `components/room-organizer/assets/people-rb.glb` and `people-rb-more.glb` —
+  the people, eight avatars (Female_Adult_01, Male_Adult_01, Female_Adult_11, Male_Adult_04, Business_Female_01, Male_Adult_03, Business_Female_02 and Male_Adult_09) and their animations from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox),
+  MIT License, Copyright (c) 2020 Microsoft
+  ([notice](scripts/licenses/microsoft-rocketbox.txt)). Details in
+  [`assets/README.md`](components/room-organizer/assets/README.md).
+- `app/fonts/` — the [Sora](https://github.com/sora-xor/sora-font) and
+  [Nunito](https://github.com/googlefonts/nunito) typefaces, SIL Open Font
+  License 1.1 ([Sora](app/fonts/Sora-OFL.txt), [Nunito](app/fonts/Nunito-OFL.txt)).
+  They are committed, so the build needs no network.

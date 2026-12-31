@@ -15,7 +15,7 @@ export const DEFAULT_AMBIENT = [1.0, 1.0, 0.9, 1.0, 1.0, 0.8, 1.0, 1.0, 1.0, 1.0
 export function buildSceneGroups(state) {
   const groups = [];
   for (const room of state.rooms) {
-    groups.push({ n: "group", objects: generateRoom(room).map(stripMeta) });
+    groups.push({ n: "group", objects: generateRoom(room, null, state.rooms).map(stripMeta) });
   }
   for (const platform of state.platforms || []) {
     groups.push({ n: "group", objects: generatePlatform(platform).map(stripMeta) });
@@ -34,7 +34,7 @@ export function buildPickables(state, view = null) {
   const level = state.level || 0;
   for (const room of state.rooms) {
     if ((room.level || 0) !== level) continue;
-    list.push({ kind: "room", id: room.id, objects: generateRoom(room, view), grey: false });
+    list.push({ kind: "room", id: room.id, objects: generateRoom(room, view, state.rooms), grey: false });
   }
   for (const platform of state.platforms || []) {
     if ((platform.level || 0) !== level) continue;
