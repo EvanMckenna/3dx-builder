@@ -2,7 +2,7 @@ import { PACK_ITEMS } from "./pack_data.js";
 import { HERO_TYPES } from "./hero.js";
 
 const BUILD_TOOLS = [
-  { type: "wall", name: "Wall tool", blurb: "Click corners", sub: "walls" },
+  { type: "wall", name: "Wall tool", blurb: "Drag to draw", sub: "walls" },
   { type: "room", name: "Room tool", blurb: "Drag a rectangle", sub: "walls" },
   { type: "square", name: "Square room", blurb: "Drop, then reshape", sub: "walls" },
   { type: "l", name: "L room", blurb: "Drop, then reshape", sub: "walls" },

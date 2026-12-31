@@ -313,10 +313,12 @@ function rng(seed) {
 function hostKind(item) {
   const pack = PACK.get(item.type);
   const family = pack?.family || item.type;
-  if (["bookshelves", "media_units", "bookshelf"].includes(family) || item.type === "bookshelf") return "shelf";
+  if (["bookshelves", "bookshelf"].includes(family) || item.type === "bookshelf") return "shelf";
   if (["beds", "bed", "row10_bedding"].includes(family) || item.type === "bed") return "bed";
   if (["sofas", "armchairs", "ottomans", "lsofa", "armchair", "sofa", "linensofa"].includes(family) || ["lsofa", "armchair", "sofa"].includes(item.type)) return "seat";
   if (["coffee_tables", "coffee", "marble"].includes(family) || ["coffee", "marble"].includes(item.type)) return "coffee";
+  if ((family === "dining" || item.type === "dining") && !/chair/.test(item.type)) return "dining";
+  if (["consoles_sideboard", "media_units", "sideboard", "tvwall"].includes(family) || ["sideboard", "tvwall"].includes(item.type)) return "sideboard";
   if (pack?.cat === "bathroom") return "bath";
   if (pack?.cat === "kitchen" || family === "kitchen" || ["island", "sideboard"].includes(item.type)) return "kitchen";
   if (family === "desks") return "desk";
@@ -327,6 +329,122 @@ function hostKind(item) {
 function poolFor(item) {
   const kind = hostKind(item);
   return (POOLS[kind] || POOLS.table).filter((id) => PACK.has(id));
+}
+
+const RECIPE_PROPS = {
+  recipe_laptop: [
+    { n: "Box", p: [0, 0, 0], r: [270, 0, 0], s: [0.32, 0.22, 0.014], m: "metal_4", c: [0.18, 0.19, 0.21] },
+    { n: "Box", p: [0, 0.09, -0.1], r: [270, 0, 0], s: [0.32, 0.012, 0.2], m: "metal_4", c: [0.12, 0.13, 0.15] },
+  ],
+  recipe_mug: [
+    { n: "Cylinder", p: [0, 0, 0], r: [270, 0, 0], s: [0.08, 0.08, 0.09], m: "plaster_1", c: [0.86, 0.82, 0.76] },
+  ],
+  recipe_pen: [
+    { n: "Cylinder", p: [0, 0, 0], r: [270, 0, 0], s: [0.07, 0.07, 0.11], m: "metal_4", c: [0.25, 0.22, 0.18] },
+  ],
+};
+
+export function accessoryCategory(id) {
+  if (id === "recipe_laptop" || id === "style_54" || id === "style_56" || id === "style_58") return "laptop";
+  if (id === "recipe_mug" || id === "style_45") return "mug";
+  if (id === "recipe_pen" || id === "style_52") return "pen";
+  if (["style_68", "style_70", "style_72", "style_42"].includes(id)) return "lamp";
+  if (["style_8", "style_10", "style_12", "style_14"].includes(id)) return "book";
+  if (["style_26", "style_28", "style_30", "toiletries_vanity_tray_plant", "planter_low_bowl_villa"].includes(id)) return "plant";
+  if (["style_1", "style_3", "style_5", "oil_vinegar_tray"].includes(id)) return "tray";
+  if (["style_19", "style_17", "style_21"].includes(id)) return "vase";
+  if (["style_35", "style_28", "fruit_bowl_dish"].includes(id)) return "centrepiece";
+  if (id === "desk_chair_tailored" || id.startsWith("dining_chair")) return "chair";
+  if (["toiletries_soap_diffuser", "toiletries_amber_trio"].includes(id)) return "soap";
+  if (id === "towels_folded_stack" || id === "towel_bath_edge_drape") return "towel";
+  if (["canister_trio_villa", "canister_trio_cream_brass", "chopping_boards_lean"].includes(id)) return "kitchen";
+  return "object";
+}
+
+function recipeForHost(kind, level, rand) {
+  const pick = (ids) => ids[Math.floor(rand() * ids.length)];
+  const slots = [];
+  const add = (category, ids, anchor, minLevel) => {
+    if (level >= minLevel) slots.push({ category, id: pick(ids), anchor });
+  };
+  if (kind === "desk") {
+    add("laptop", ["recipe_laptop", "style_56"], "front", 1);
+    add("mug", ["recipe_mug", "style_45"], "front-right", 2);
+    add("lamp", ["style_68", "style_70", "style_72"], "back-left", 3);
+    add("pen", ["recipe_pen", "style_52"], "back-right", 3);
+    add(rand() < 0.5 ? "plant" : "book", rand() < 0.5 ? ["style_30", "style_26"] : ["style_8", "style_10"], "left", 4);
+    add("chair", ["desk_chair_tailored"], "floor-front", 5);
+  } else if (kind === "night") {
+    add("lamp", ["style_68", "style_70"], "back", 1);
+    add("book", ["style_8", "style_10"], "front", 3);
+    add(rand() < 0.5 ? "mug" : "plant", rand() < 0.5 ? ["style_45", "recipe_mug"] : ["style_30"], "right", 5);
+  } else if (kind === "coffee") {
+    if (rand() < 0.5) {
+      add("tray", ["style_1", "style_3"], "center", 1);
+      add("object", ["style_33", "style_75", "style_45"], "center", 3);
+    } else {
+      add("book", ["style_8", "style_10", "style_12"], "left", 1);
+      add("object", ["style_19", "style_33", "style_58"], "right", 3);
+    }
+  } else if (kind === "dining") {
+    add("centrepiece", ["style_35", "style_28", "fruit_bowl_dish"], "center", 1);
+    add("mug", ["style_45", "style_47"], "front", 4);
+  } else if (kind === "kitchen") {
+    add("kitchen", ["canister_trio_villa", "chopping_boards_lean", "oil_vinegar_tray"], "left", 1);
+    add("tray", ["oil_vinegar_tray", "style_3"], "right", 3);
+  } else if (kind === "shelf") {
+    add("book", ["style_8", "style_10", "style_14"], "rhythm", 1);
+    add("book", ["style_10", "style_12"], "rhythm", 2);
+    add("object", ["style_19", "style_33", "style_75"], "rhythm", 3);
+    add("book", ["style_8", "style_14"], "rhythm", 4);
+    add("plant", ["style_30", "style_26"], "rhythm", 5);
+  } else if (kind === "sideboard") {
+    add(rand() < 0.5 ? "lamp" : "vase", rand() < 0.5 ? ["style_68", "style_70"] : ["style_19", "style_21"], "left", 1);
+    add("book", ["style_8", "style_10"], "center", 3);
+    add("object", ["style_33", "style_75", "style_38"], "right", 5);
+  } else if (kind === "bath") {
+    add("soap", ["toiletries_soap_diffuser", "toiletries_amber_trio"], "left", 1);
+    add("towel", ["towels_folded_stack"], "right", 3);
+    add("plant", ["toiletries_vanity_tray_plant", "style_30"], "back", 5);
+  } else if (kind === "seat") {
+    add("object", ["cushions_trio_villa", "cushions_bolster_pair"], "left", 1);
+    add("object", ["throw_draped_arm", "cushions_bolster_pair"], "right", 3);
+  } else if (kind === "bed") {
+    add("object", ["cushions_trio_villa", "cushions_bolster_pair", "bedding_linen_oatmeal"], "back", 1);
+    add("object", ["throw_draped_bed", "bedding_terracotta_warm"], "front", 3);
+  } else {
+    add("object", ["style_8", "style_19", "style_33", "style_45"], "center", 1);
+    if (level >= 3) add("book", ["style_8", "style_10", "style_12"], "left", 3);
+  }
+  return slots;
+}
+
+function anchorPoint(surface, foot, anchor, index) {
+  const cx = surface.round ? surface.cx : (surface.x0 + surface.x1) / 2;
+  const cz = surface.round ? surface.cz : (surface.z0 + surface.z1) / 2;
+  const x0 = surface.x0 + MARGIN + foot.w / 2;
+  const x1 = surface.x1 - MARGIN - foot.w / 2;
+  const zFront = surface.z0 + MARGIN + foot.d / 2;
+  const zBack = surface.z1 - MARGIN - foot.d / 2;
+  let x = cx;
+  let z = cz;
+  const jitter = ((index * 17) % 5) * 0.01;
+  if (anchor === "front") z = zFront;
+  else if (anchor === "back") z = zBack;
+  else if (anchor === "back-left") { x = x0; z = zBack; }
+  else if (anchor === "back-right") { x = x1; z = zBack; }
+  else if (anchor === "front-right") { x = x1 - 0.04; z = zFront; }
+  else if (anchor === "left") x = x0;
+  else if (anchor === "right") x = x1;
+  else if (anchor === "rhythm") x = x0 + ((index % 3) / 2) * Math.max(0, x1 - x0);
+  return { x: x - (foot.x0 + foot.x1) / 2, z: z - (foot.z0 + foot.z1) / 2 };
+}
+
+function partsForAccessory(id, detail) {
+  if (RECIPE_PROPS[id]) return RECIPE_PROPS[id].map((part) => ({ ...part }));
+  const pick = PACK.get(id);
+  if (!pick) return null;
+  return (detail === "low" ? pick.low.parts : pick.high.parts).map((part) => ({ ...part }));
 }
 
 function countFor(level, kind) {
@@ -390,82 +508,73 @@ export function planLivedIn(item, hostParts, level) {
   const kind = hostKind(item);
   if (level <= 0) return { template: "none", ids: [], placed: [] };
   const surfaces = supportSurfaces(hostParts);
-  if (!surfaces.length) return { template: "none", ids: [], placed: [] };
   const seed = (item.seed ?? 1) >>> 0;
   const rand = rng(seed + 91);
-  const template = TEMPLATES[seed % TEMPLATES.length];
-  const pool = poolFor(item);
-  const want = countFor(level, kind);
+  const slots = recipeForHost(kind === "table" && /sideboard|console|media/.test(item.type) ? "sideboard" : kind, level, rand);
   const placedBoxes = [];
   const chosen = [];
-  const used = new Set();
-  let guard = 0;
-  while (chosen.length < want && guard < 120) {
-    guard++;
-    const id = pool[Math.floor(rand() * pool.length)];
-    if (!id || (used.has(id) && pool.length > want)) continue;
-    const pick = PACK.get(id);
-    if (!pick) continue;
-    const raw = item.detail === "low" ? pick.low.parts : pick.high.parts;
-    const parts = recolor(raw, rand);
+  const usedCat = new Map();
+  for (const slot of slots) {
+    const count = usedCat.get(slot.category) || 0;
+    const cap = slot.category === "book" && kind === "shelf" ? 3 : 1;
+    if (count >= cap) continue;
+    const raw = partsForAccessory(slot.id, item.detail);
+    if (!raw) continue;
+    const parts = slot.id.startsWith("recipe_") ? raw : recolor(raw, rand);
     const foot = footprintOf(parts);
     if (!foot || foot.w < 0.02) continue;
     foot.parts = parts;
-    const surface = pickSurface(surfaces, kind, template, chosen.length, rand);
-    if (!surface) continue;
-    let accepted = null;
-    const candidates = [];
-    const steps = 12;
-    for (let ix = 0; ix < steps; ix++) {
-      for (let iz = 0; iz < steps; iz++) {
-        const u = (ix + 0.5) / steps;
-        const v = (iz + 0.5) / steps;
-        const cx = surface.round ? surface.cx + (u - 0.5) * surface.radius * 1.1 : surface.x0 + u * (surface.x1 - surface.x0);
-        const cz = surface.round ? surface.cz + (v - 0.5) * surface.radius * 1.1 : surface.z0 + v * (surface.z1 - surface.z0);
-        const bias = template === "left" ? u : template === "right" ? 1 - u : template === "sparse" ? Math.abs(u - 0.5) : Math.abs(u - ((chosen.length + 0.5) / Math.max(1, want)));
-        candidates.push({ x: cx - (foot.x0 + foot.x1) / 2, z: cz - (foot.z0 + foot.z1) / 2, bias: bias + rand() * 0.08 });
-      }
+    if (slot.anchor === "floor-front") {
+      const host = footprintOf(hostParts);
+      if (!host) continue;
+      const x = -((foot.x0 + foot.x1) / 2);
+      const z = host.z0 - foot.d / 2 - 0.08 - ((foot.z0 + foot.z1) / 2);
+      chosen.push({ id: slot.id, parts, foot, x, z, y: -foot.y0, surface: -1, surfaceY: 0, stack: false, floor: true, category: slot.category });
+      usedCat.set(slot.category, count + 1);
+      continue;
     }
-    candidates.sort((a, b) => a.bias - b.bias);
-    for (const slot of candidates) {
-      if (!placementFits(hostParts, surface, foot, slot.x, slot.z, placedBoxes)) continue;
-      accepted = {
-        id,
-        parts,
-        foot,
-        x: slot.x,
-        z: slot.z,
-        y: restHeight(hostParts, surface, foot, slot.x, slot.z) - foot.y0 - SINK,
-        surface: surface.id,
-        surfaceY: restHeight(hostParts, surface, foot, slot.x, slot.z),
-        stack: false,
-      };
-      break;
+    if (!surfaces.length) continue;
+    const ordered = [...surfaces].sort((a, b) => b.y - a.y || (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0));
+    if (kind === "shelf") ordered.sort((a, b) => a.y - b.y);
+    let accepted = null;
+    let surface = null;
+    for (const candidateSurface of ordered) {
+      surface = candidateSurface;
+      const preferred = anchorPoint(surface, foot, slot.anchor, chosen.length);
+      const candidates = [preferred];
+      for (let ix = 0; ix < 8; ix++) {
+        for (let iz = 0; iz < 6; iz++) {
+          const u = (ix + 0.5) / 8;
+          const v = (iz + 0.5) / 6;
+          const cx = surface.x0 + u * (surface.x1 - surface.x0);
+          const cz = surface.z0 + v * (surface.z1 - surface.z0);
+          candidates.push({
+            x: cx - (foot.x0 + foot.x1) / 2,
+            z: cz - (foot.z0 + foot.z1) / 2,
+            bias: Math.hypot(cx - (preferred.x + (foot.x0 + foot.x1) / 2), cz - (preferred.z + (foot.z0 + foot.z1) / 2)),
+          });
+        }
+      }
+      candidates.sort((a, b) => (a.bias || 0) - (b.bias || 0));
+      for (const spot of candidates) {
+        if (!placementFits(hostParts, surface, foot, spot.x, spot.z, placedBoxes)) continue;
+        const y = restHeight(hostParts, surface, foot, spot.x, spot.z);
+        accepted = { id: slot.id, parts, foot, x: spot.x, z: spot.z, y: y - foot.y0 - SINK, surface: surface.id, surfaceY: y, stack: false, category: slot.category };
+        break;
+      }
+      if (accepted) break;
     }
     if (!accepted) continue;
-    used.add(id);
     chosen.push(accepted);
+    usedCat.set(slot.category, count + 1);
     placedBoxes.push(...accessoryBoxes(accepted.parts, accepted.x, accepted.y, accepted.z));
-    const trayLike = /tray|style_1|style_3|style_5|style_8|style_10|style_12/.test(id) && accepted.foot.w * accepted.foot.d >= 0.035 && accepted.foot.h <= 0.14;
-    if (template === "tray" && trayLike && chosen.length < want) {
-      surfaces.push({
-        x0: accepted.x + accepted.foot.x0 + 0.01,
-        x1: accepted.x + accepted.foot.x1 - 0.01,
-        z0: accepted.z + accepted.foot.z0 + 0.01,
-        z1: accepted.z + accepted.foot.z1 - 0.01,
-        y: accepted.y + accepted.foot.y1,
-        clearance: 0.4,
-        id: 1000 + chosen.length,
-        stackOf: id,
-      });
-    }
   }
-  return { template, ids: chosen.map((entry) => entry.id), placed: chosen };
+  return { template: "recipe", ids: chosen.map((entry) => entry.id), placed: chosen };
 }
 
 export function stylingSignature(item, hostParts, level) {
   const plan = planLivedIn(item, hostParts, level);
-  return `${plan.template}|${plan.ids.join(",")}`;
+  return `${plan.template}|${plan.placed.map((entry) => `${entry.id}@${entry.x.toFixed(2)},${entry.z.toFixed(2)}`).join(",")}`;
 }
 
 export function nextStylingSeed(item, hostParts, level) {
@@ -524,11 +633,11 @@ export function checkLivedIn(item, hostParts, level) {
   const containers = containerBoxes(hostParts);
   for (const acc of plan.placed) {
     const stack = surfaces.length && acc.surface >= 1000;
-    const surface = stack
+    const surface = stack || acc.floor
       ? null
       : surfaces.find((entry) => entry.id === acc.surface);
     const supportY = acc.surfaceY ?? surface?.y;
-    if (!stack) {
+    if (!stack && !acc.floor) {
       if (!surface || !insideSurface(surface, acc.foot, acc.x, acc.z)) issues.push(`${acc.id} off surface`);
     }
     const bottom = acc.y + acc.foot.y0;
@@ -544,6 +653,7 @@ export function checkLivedIn(item, hostParts, level) {
       }
     }
     if (surface && !placementFits(hostParts, surface, acc.foot, acc.x, acc.z, boxes)) issues.push(`${acc.id} intersects host`);
+    if (acc.floor && Math.abs((acc.y + acc.foot.y0) - 0) > 0.01) issues.push(`${acc.id} chair not on floor`);
     for (const box of accBoxes) {
       for (const other of boxes) {
         if (boxesOverlap(box, other, 0.003)) issues.push(`${acc.id} intersects accessory`);

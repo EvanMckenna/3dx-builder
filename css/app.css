@@ -216,6 +216,21 @@ button { cursor: pointer; }
 .stage-hint { top: 190px; left: 14px; z-index: 5; max-width: min(360px, calc(100% - 280px)); }
 .stage-status { bottom: calc(var(--bar) + 12px); }
 
+.catalogue-toggle {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 2;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 750;
+}
+html.catalogue-collapsed { --bar: 52px; }
+html.catalogue-collapsed .catalogue-bar .house-col,
+html.catalogue-collapsed .catalogue-bar .tile-wrap { display: none; }
 .catalogue-bar {
   position: absolute;
   left: 10px;

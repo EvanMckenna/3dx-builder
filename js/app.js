@@ -19,6 +19,7 @@ import { dirFromYaw, clamp } from "./transform.js";
 import { MAT } from "./materials.js";
 import { plantsForPot, plantSizeUnverified, PLANTER_TYPES } from "./plants.js";
 import { packItem, openingSize } from "./pack.js";
+import { modularSpec, moduleCount } from "./modular.js";
 import { nextStylingSeed, partsToLocal } from "./placement.js";
 import { buildCatalogue, ROOM_TABS, FUNCTION_TABS } from "./catalogue.js";
 
@@ -158,6 +159,8 @@ let drag = null;
 let polyPts = [];
 let wallRun = null;
 let wallClick = null;
+let wallDrag = null;
+let wallDragFrom = null;
 let wallLabel = null;
 let altDown = false;
 let shiftDown = false;
@@ -273,7 +276,7 @@ function setTool(tool, placing = null) {
     select: "Click a room for wall handles. Drag the room to move it with its furniture.",
     "move-room": "Drag a room to move it with its furniture.",
     room: "Drag a rectangle for a room. Or click corners for an L or polygon. Esc cancels.",
-    poly: "Click to start a wall. Click again to place a corner. Click the start, double-click, or Enter to finish.",
+    poly: "Drag on the grid to draw a wall. Drag from a wall end to continue.",
     door: "Click a wall to cut a door.",
     "door-glass": "Click a wall to cut a glass door. Widen past 1.25 m for a double.",
     window: "Click a wall to cut a window.",
@@ -283,7 +286,7 @@ function setTool(tool, placing = null) {
     place: "Click to place. Alt frees the grid. Items snap flush to nearby walls.",
   };
   hintEl.textContent = hints[placing ? "place" : tool] || hints.select;
-  viewport.setOrbitEnabled(state.tool === "select" && !placing);
+  viewport.setOrbitEnabled(true);
 }
 
 function lotLabel() {
@@ -823,7 +826,9 @@ function renderProps() {
       }));
     } else {
       const size = document.createElement("p");
-      size.textContent = `Drag the end handles to stretch. ${Number((item.width || fp.w).toFixed(2))} m wide.`;
+      size.textContent = modularSpec(item.type)
+        ? `Drag the end handle to add modules. ${moduleCount(item)} modules.`
+        : `Drag the end handles to stretch. ${Number((item.width || fp.w).toFixed(2))} m wide.`;
       propsBody.appendChild(size);
     }
     if (item.type === "mezzanine") {
@@ -991,24 +996,26 @@ function renderProps() {
       String(room.height || 2.8),
       (id) => { pushHistory(); room.height = Number(id); state.levelHeights[state.level] = Number(id); refresh(); },
     ));
-    propsBody.appendChild(label("Floor"));
-    propsBody.appendChild(seg([{ id: "planks", label: "Planks" }, { id: "tiles", label: "Tiles" }], room.floor.kind, (id) => {
-      pushHistory();
-      room.floor.kind = id;
-      room.floor.pattern = id === "tiles" ? "square" : "straight";
-      refresh();
-    }));
-    const patterns = room.floor.kind === "tiles"
-      ? [{ id: "square", label: "Square" }, { id: "large", label: "Large format" }]
-      : [{ id: "straight", label: "Straight" }, { id: "herringbone", label: "Herringbone" }];
-    propsBody.appendChild(seg(patterns, room.floor.pattern, (id) => { pushHistory(); room.floor.pattern = id; refresh(); }));
+    if (!room.open && room.floor) {
+      propsBody.appendChild(label("Floor"));
+      propsBody.appendChild(seg([{ id: "planks", label: "Planks" }, { id: "tiles", label: "Tiles" }], room.floor.kind, (id) => {
+        pushHistory();
+        room.floor.kind = id;
+        room.floor.pattern = id === "tiles" ? "square" : "straight";
+        refresh();
+      }));
+      const patterns = room.floor.kind === "tiles"
+        ? [{ id: "square", label: "Square" }, { id: "large", label: "Large format" }]
+        : [{ id: "straight", label: "Straight" }, { id: "herringbone", label: "Herringbone" }];
+      propsBody.appendChild(seg(patterns, room.floor.pattern, (id) => { pushHistory(); room.floor.pattern = id; refresh(); }));
+    }
     propsBody.appendChild(label("Material"));
     propsBody.appendChild(materialSwatches(room.wallMaterial, (id) => {
       pushHistory();
-      if (id === "tiles") {
+      if (id === "tiles" && room.floor) {
         room.floor.kind = "tiles";
         room.floor.pattern = "square";
-      } else if (SWATCHES.find((s) => s.id === id)?.kind === "floor") {
+      } else if (room.floor && SWATCHES.find((s) => s.id === id)?.kind === "floor") {
         room.floor.kind = "planks";
         room.floor.material = id;
       } else {
@@ -1251,6 +1258,7 @@ function paintAt(ev, ground) {
     const room = state.rooms.find((r) => (r.level || 0) === state.level && pointInPoly(ground[0], ground[1], ensureCCW(roomPoints(r))));
     if (!room) return;
     pushHistory();
+    if (!room.floor) room.floor = { kind: "planks", pattern: "straight" };
     if (state.paint === "tiles") {
       room.floor.kind = "tiles";
       room.floor.pattern = "square";
@@ -1279,7 +1287,15 @@ function onPointerDown(ev) {
     drag = { type: "platform", start: snapP(ground), sunken: ev.altKey || state.sunkenNext };
     return;
   }
-  if ((state.tool === "poly" || state.tool === "room-poly") && ground) {
+  if (state.tool === "poly" && ground) {
+    viewport.setOrbitEnabled(false);
+    const start = wallSnap(ground, null).pt;
+    wallDragFrom = start;
+    wallDrag = { start, live: start, shift: ev.shiftKey };
+    showWallPreview(start, start);
+    return;
+  }
+  if (state.tool === "room-poly" && ground) {
     wallClick = { x: ev.clientX, y: ev.clientY, ground };
     return;
   }
@@ -1339,7 +1355,7 @@ function onPointerDown(ev) {
   const hit = viewport.hitContent(ev);
   if (hit && state.tool === "select") {
     const owner = hit.object.userData.owner;
-    if (owner.kind === "item") {
+    if (owner?.kind === "item") {
       const item = state.items.find((i) => i.id === owner.id);
       state.selection = { kind: "item", id: owner.id };
       viewport.setOrbitEnabled(false);
@@ -1349,7 +1365,7 @@ function onPointerDown(ev) {
       refresh();
       return;
     }
-    if (owner.kind === "room") {
+    if (owner?.kind === "room") {
       const room = state.rooms.find((r) => r.id === owner.id);
       if (ev.ctrlKey && ground) {
         const wallHit = findWallHit(ground[0], ground[1]);
@@ -1413,13 +1429,11 @@ function wallSnap(raw, from) {
     const dx = pt[0] - from[0];
     const dz = pt[1] - from[1];
     const len = Math.hypot(dx, dz);
-    if (len > 0.05) {
+    if (len > 0.05 && !shiftDown) {
       const ang = Math.atan2(dz, dx);
       const snapped = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
-      if (Math.abs(ang - snapped) < 0.18) {
-        pt = [from[0] + Math.cos(snapped) * len, from[1] + Math.sin(snapped) * len];
-        pt = [snap(pt[0], 0.25), snap(pt[1], 0.25)];
-      }
+      pt = [from[0] + Math.cos(snapped) * len, from[1] + Math.sin(snapped) * len];
+      pt = [snap(pt[0], 0.25), snap(pt[1], 0.25)];
     }
   }
   let snapAt = null;
@@ -1558,6 +1572,50 @@ function mergeWallRunIntoRoom(points) {
   return null;
 }
 
+function closeDrawnWalls() {
+  const open = state.rooms.filter((room) => room.open && (room.level || 0) === state.level && room.points?.length >= 2);
+  if (open.length < 3) return;
+  const key = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
+  const segs = open.map((room) => ({ room, a: room.points[0], b: room.points[room.points.length - 1] }));
+  const adj = new Map();
+  for (const seg of segs) {
+    for (const [from, to] of [[seg.a, seg.b], [seg.b, seg.a]]) {
+      const id = key(from);
+      if (!adj.has(id)) adj.set(id, []);
+      adj.get(id).push({ seg, to });
+    }
+  }
+  const newest = segs[segs.length - 1];
+  const startKey = key(newest.a);
+  const stack = [{ at: newest.b, path: [newest], keys: new Set([startKey, key(newest.b)]) }];
+  while (stack.length) {
+    const node = stack.pop();
+    if (key(node.at) === startKey && node.path.length >= 3) {
+      let cursor = newest.a;
+      const ordered = [cursor];
+      for (const seg of node.path) {
+        cursor = key(seg.a) === key(cursor) ? seg.b : seg.a;
+        ordered.push(cursor);
+      }
+      ordered.pop();
+      const used = new Set(node.path.map((seg) => seg.room));
+      const room = defaultRoomPoly(ordered, { level: state.level, baseY: levelY(), height: levelHeight() });
+      room.floor = null;
+      state.rooms = state.rooms.filter((entry) => !used.has(entry));
+      state.rooms.push(room);
+      state.selection = { kind: "room", id: room.id };
+      statusEl.textContent = "Walls joined. Add a floor from the catalogue.";
+      return;
+    }
+    for (const next of adj.get(key(node.at)) || []) {
+      if (node.path.includes(next.seg)) continue;
+      const nextKey = key(next.to);
+      if (nextKey !== startKey && node.keys.has(nextKey)) continue;
+      stack.push({ at: next.to, path: [...node.path, next.seg], keys: new Set([...node.keys, nextKey]) });
+    }
+  }
+}
+
 function finishWallRun(closed) {
   if (!wallRun || wallRun.points.length < 2) {
     wallRun = null;
@@ -1585,6 +1643,17 @@ function onPointerMove(ev) {
   if (state.tool === "select" && !drag) {
     const owner = viewport.hoverAt(ev);
     viewport.setHover(owner?.kind === "item" || owner?.kind === "room" ? owner.id : null);
+  }
+  if (state.tool === "poly" && wallDrag) {
+    const ground = viewport.hitGround(ev);
+    if (ground) {
+      shiftDown = ev.shiftKey;
+      const { pt, snapAt } = wallSnap(ground, wallDrag.start);
+      wallDrag.live = pt;
+      wallRun = { points: [wallDrag.start], live: pt };
+      showWallPreview(pt, snapAt);
+    }
+    return;
   }
   if ((state.tool === "poly" || state.tool === "room-poly") && wallRun) {
     const ground = viewport.hitGround(ev);
@@ -1650,8 +1719,14 @@ function onPointerMove(ev) {
     const dir = dirFromYaw(drag.item.yaw || 0);
     const along = (ground[0] - drag.item.x) * dir[0] + (ground[1] - drag.item.z) * dir[1];
     const maxW = ["lsofa", "atriumsofa", "linensofa", "dining", "island", "kitchenrun", "tvwall", "mezzanine"].includes(drag.item.type) ? 6.4 : 4.8;
-    drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, maxW) * 4) / 4;
-    statusEl.textContent = `${drag.item.width.toFixed(2)} m`;
+    if (modularSpec(drag.item.type)) {
+      const base = itemFootprint({ ...drag.item, modules: 1 }).w || 1;
+      drag.item.modules = Math.max(1, Math.min(4, Math.round((Math.abs(along) * 2) / Math.max(0.3, base))));
+      statusEl.textContent = `${drag.item.modules} modules`;
+    } else {
+      drag.item.width = Math.round(clamp(Math.abs(along) * 2, 0.7, maxW) * 4) / 4;
+      statusEl.textContent = `${drag.item.width.toFixed(2)} m`;
+    }
     refresh();
   }
   if (drag.type === "deepen" && drag.item) {
@@ -1706,7 +1781,25 @@ function onPointerMove(ev) {
 
 function onPointerUp(ev) {
   const ground = viewport.hitGround(ev);
-  if (wallClick && (state.tool === "poly" || state.tool === "room-poly")) {
+  if (wallDrag && state.tool === "poly") {
+    const ground = viewport.hitGround(ev);
+    const end = ground ? wallSnap(ground, wallDrag.start).pt : wallDrag.live;
+    const len = dist(wallDrag.start, end);
+    wallDrag = null;
+    wallRun = null;
+    viewport.setBuildPreview(null);
+    if (wallLabel) wallLabel.hidden = true;
+    if (len >= 0.25) {
+      pushHistory();
+      const room = defaultWallRun([wallDragFrom, end], { level: state.level, baseY: levelY(), height: levelHeight() });
+      state.rooms.push(room);
+      state.selection = { kind: "room", id: room.id };
+      closeDrawnWalls();
+    }
+    refresh();
+    return;
+  }
+  if (wallClick && state.tool === "room-poly") {
     const moved = Math.hypot(ev.clientX - wallClick.x, ev.clientY - wallClick.y);
     if (moved < 6) beginWall(ev, wallClick.ground);
     wallClick = null;
@@ -1755,7 +1848,7 @@ function onPointerUp(ev) {
     refresh();
   }
   drag = null;
-  viewport.setOrbitEnabled(state.tool === "select" && !state.placing);
+  viewport.setOrbitEnabled(true);
 }
 
 function cycleWalls(dir) {
@@ -1764,11 +1857,35 @@ function cycleWalls(dir) {
   refresh();
 }
 
+function footprintCenterWorld(item) {
+  const parts = partsToLocal({ ...item, yaw: 0, x: 0, z: 0 }, generateItem({ ...item, yaw: 0, x: 0, z: 0, livedIn: 0 }));
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const part of parts) {
+    if (!part.p || !part.s) continue;
+    x0 = Math.min(x0, part.p[0] - Math.abs(part.s[0]) / 2);
+    x1 = Math.max(x1, part.p[0] + Math.abs(part.s[0]) / 2);
+    z0 = Math.min(z0, part.p[2] - Math.abs(part.s[1]) / 2);
+    z1 = Math.max(z1, part.p[2] + Math.abs(part.s[1]) / 2);
+  }
+  if (!Number.isFinite(x0)) return { x: item.x, z: item.z };
+  const lx = (x0 + x1) / 2;
+  const lz = (z0 + z1) / 2;
+  const yaw = ((item.yaw || 0) * Math.PI) / 180;
+  return {
+    x: item.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
+    z: item.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
+  };
+}
+
 function rotateSelected(delta) {
   const item = selectedItem();
   if (!item) return;
   pushHistory();
+  const before = footprintCenterWorld(item);
   item.yaw = ((item.yaw || 0) + delta + 360) % 360;
+  const after = footprintCenterWorld(item);
+  item.x += before.x - after.x;
+  item.z += before.z - after.z;
   refresh();
 }
 
@@ -1822,6 +1939,13 @@ document.querySelectorAll(".shop-btn").forEach((btn) => {
   });
 });
 document.getElementById("house-back")?.addEventListener("click", () => applyHousePart("house"));
+document.getElementById("catalogue-toggle")?.addEventListener("click", () => {
+  const collapsed = document.documentElement.classList.toggle("catalogue-collapsed");
+  const button = document.getElementById("catalogue-toggle");
+  button.textContent = collapsed ? "Show catalogue" : "Hide catalogue";
+  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  viewport.resize();
+});
 
 document.getElementById("catalogue-search").addEventListener("input", (ev) => {
   state.query = ev.target.value;
@@ -1946,7 +2070,7 @@ window.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     deleteSelection();
   } else if (ev.key.toLowerCase() === "r") {
-    rotateSelected(altDown ? 15 : 90);
+    rotateSelected(ev.shiftKey ? 7 : altDown ? 15 : 45);
   } else if (ev.key === "," || ev.key === ".") {
     rotateSelected(ev.key === "." ? 45 : -45);
   } else if (ev.key === "9" || ev.key === "0") {
@@ -1967,7 +2091,8 @@ window.addEventListener("keydown", (ev) => {
     state.snapIndex = (state.snapIndex + 1) % SNAP_STEPS.length;
     refresh();
   } else if (ev.key.toLowerCase() === "e") setTool("eyedrop");
-  else if (ev.key === "Escape" && wallRun) {
+  else if (ev.key === "Escape" && (wallRun || wallDrag)) {
+    wallDrag = null;
     wallRun = null;
     viewport.setBuildPreview(null);
     if (wallLabel) wallLabel.hidden = true;
@@ -2004,6 +2129,9 @@ window.__rw = {
   },
   setView(pos, target) {
     viewport.setView(pos, target);
+  },
+  project(x, y, z) {
+    return viewport.project(x, y, z);
   },
   checkGaps() {
     return runDevCheck();
