@@ -57,6 +57,11 @@ scripts/
 ├── build-people-rocketbox.mjs           Builds assets/people-rb.glb, people-rb-more.glb, people-rb-clips.glb, people-rb-work.glb, people-rb-children.glb and the eight people-rb-sharp-<body>.glb: the people, eight Microsoft Rocketbox avatars, five in work clothes (each rig's skeleton measured, #1207) and two children on rigs of their own (#1197), and the clips, one set per skeleton (the everyday ones in the third file), and each body's sharp level (#1208), from a rocketbox-threejs release (--release, --check) or a local out/ folder (#1213)
 ├── people-release.mjs                   The release checks of build-people-rocketbox.mjs: SHA-256, the named entries of a zip, the files a build takes from a release's index, downloads with a time limit, temporary folders that never outlive the build (#1213)
 ├── people-release.d.mts                 Types of people-release.mjs's exports, for its test
+├── audit_catalogue_livedin.mjs          Checks lived-in placements against the catalogue hosts
+├── check_catalogue.mjs                  Checks catalogue entries against the generator
+├── check_catalogue_coverage.mjs         Checks that every catalogue type builds
+├── test_build_tools.mjs                 Checks wall, room, and export helpers
+├── test_roomwright.mjs                  Checks catalogue coverage, lived-in styling, and .world export
 └── capture-pass2.mjs                    Captures the Roomwright review stills from the local dev server
 components/
 ├── ui/                                  shadcn-style primitives
