@@ -179,6 +179,7 @@ const state = {
   tool: "select",
   placing: null,
   clone: null,
+  lastDetail: "high",
   cat: "all",
   wallMode: "up",
   snapIndex: 1,
@@ -541,6 +542,58 @@ function renderCatalogue() {
   viewport.resize();
 }
 
+function normalizeDetail(value) {
+  return value === "low" ? "low" : "high";
+}
+
+function setItemDetail(item, detail) {
+  pushHistory();
+  item.detail = normalizeDetail(detail);
+  state.lastDetail = item.detail;
+  refresh();
+}
+
+function detailSlider(item) {
+  const wrap = document.createElement("div");
+  wrap.className = "field";
+  const current = normalizeDetail(item.detail);
+  wrap.innerHTML = `<label><span>Detail</span><span>${current === "low" ? "Low" : "High"}</span></label>`;
+  const input = document.createElement("input");
+  input.type = "range";
+  input.min = "0";
+  input.max = "1";
+  input.step = "1";
+  input.value = current === "low" ? "0" : "1";
+  input.setAttribute("aria-label", "Detail for this item");
+  input.addEventListener("input", () => {
+    const detail = input.value === "0" ? "low" : "high";
+    wrap.querySelector("label span:last-child").textContent = detail === "low" ? "Low" : "High";
+    item.detail = detail;
+    state.lastDetail = detail;
+    refresh();
+  });
+  input.addEventListener("change", () => {
+    pushHistory();
+    item.detail = input.value === "0" ? "low" : "high";
+    state.lastDetail = item.detail;
+    refresh();
+  });
+  wrap.appendChild(input);
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "ghost";
+  all.textContent = "Set all items to this detail";
+  all.addEventListener("click", () => {
+    pushHistory();
+    const detail = normalizeDetail(item.detail);
+    for (const other of state.items) other.detail = detail;
+    state.lastDetail = detail;
+    refresh();
+  });
+  wrap.appendChild(all);
+  return wrap;
+}
+
 function fieldRange(label, value, min, max, step, onInput) {
   const wrap = document.createElement("div");
   wrap.className = "field";
@@ -704,16 +757,7 @@ function renderProps() {
     const name = packItem(item.type)?.name || names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
     cardTitle.textContent = name;
     if (packItem(item.type)) {
-      const detail = document.createElement("button");
-      detail.type = "button";
-      detail.className = "ghost";
-      detail.textContent = item.detail === "low" ? "Detail: Low" : "Detail: High";
-      detail.addEventListener("click", () => {
-        pushHistory();
-        item.detail = item.detail === "low" ? "high" : "low";
-        refresh();
-      });
-      propsBody.appendChild(detail);
+      propsBody.appendChild(detailSlider(item));
     }
     if (item.type !== "rug" && item.type !== "jutrug") {
       const before = sceneObjectCount(state);
@@ -739,8 +783,10 @@ function renderProps() {
         viewport.setAnimateAccessories(false);
       });
       propsBody.appendChild(reroll);
-      propsBody.appendChild(label("Detail"));
-      propsBody.appendChild(seg([{ id: "high", label: "High" }, { id: "low", label: "Low" }], item.detail || "high", (id) => { pushHistory(); item.detail = id; refresh(); }));
+      if (!packItem(item.type)) {
+        propsBody.appendChild(label("Detail"));
+        propsBody.appendChild(seg([{ id: "high", label: "High" }, { id: "low", label: "Low" }], item.detail || "high", (id) => setItemDetail(item, id)));
+      }
     }
     propsBody.appendChild(label("Style"));
     propsBody.appendChild(seg(
@@ -1159,6 +1205,7 @@ function placeCatalogue(type, x, z) {
     const item = src
       ? { ...structuredClone(src), id: `${src.type}-${Math.random().toString(36).slice(2, 8)}`, x, z }
       : defaultItem(type, x, z);
+    if (!src) item.detail = normalizeDetail(state.lastDetail);
     item.level = state.level;
     item.baseY = levelY();
     if (type === "tray" || type === "cove") fitTrayToRoom(item, x, z);
@@ -1709,7 +1756,7 @@ document.getElementById("import-file").addEventListener("change", async (ev) => 
     const parsed = parseWorld(await file.text());
     if (parsed.roomwright?.items) {
       state.rooms = parsed.roomwright.rooms || [];
-      state.items = parsed.roomwright.items || [];
+      state.items = (parsed.roomwright.items || []).map((item) => ({ ...item, detail: normalizeDetail(item.detail) }));
       state.platforms = parsed.roomwright.platforms || [];
       state.levelHeights = parsed.roomwright.levelHeights || state.levelHeights;
       state.imported = [];
@@ -1817,6 +1864,7 @@ function saveProject() {
       items: state.items,
       platforms: state.platforms,
       levelHeights: state.levelHeights,
+      lastDetail: state.lastDetail,
     }));
   } catch { /* private mode */ }
 }
@@ -1829,6 +1877,8 @@ function loadProject() {
     if (data.items) state.items = data.items;
     if (data.platforms) state.platforms = data.platforms;
     if (data.levelHeights) state.levelHeights = data.levelHeights;
+    if (data.lastDetail) state.lastDetail = normalizeDetail(data.lastDetail);
+    for (const item of state.items || []) item.detail = normalizeDetail(item.detail);
   } catch { /* ignore bad cache */ }
 }
 
