@@ -199,22 +199,48 @@ export function poseFromObject(obj) {
   const r = obj.r || [0, 0, 0];
   const s = obj.s || [1, 1, 1];
 
+  if (name && name.startsWith("Light")) {
+    const scale = Math.abs(s[0] || 0.2);
+    return {
+      kind: "light",
+      center: [p[0], p[1], p[2]],
+      size: [0.08, 0.08, 0.08],
+      yaw: r[1] || 0,
+      r,
+      scale,
+    };
+  }
+
+  const plant = name && /^(plant_|FernCover|DwarfPalmetto|BananaPlant|Bush|YoungCoconut|FlowerPatch|GrS)/.test(name);
+  if (plant) {
+    return {
+      kind: "plant",
+      center: [p[0], p[1], p[2]],
+      size: obj.s ? [Math.abs(obj.s[0]), Math.abs(obj.s[1]), Math.abs(obj.s[2])] : [1, 1, 1],
+      yaw: r[1] || 0,
+      r,
+      plant: name,
+    };
+  }
+
   if (!obj.s) {
-    const sofa = name === "sofa_ph";
+    const sofa = name === "sofa_ph" || name === "bed_ph";
+    const chair = name === "chair_ph";
     const yaw = r[1] || 0;
     const alongX = Math.abs(((yaw % 180) + 180) % 180 - 90) < 1;
     return {
-      kind: "prop",
-      center: [p[0], p[1] + (sofa ? 0.02 : 0.08), p[2]],
-      size: sofa ? (alongX ? [1.8, 0.7, 0.04] : [0.7, 1.8, 0.04]) : [0.12, 0.12, 0.16],
-      yaw: 0,
+      kind: plant ? "plant" : "prop",
+      center: [p[0], p[1] + (sofa || chair ? 0.02 : plant ? 0 : 0.08), p[2]],
+      size: sofa ? (alongX ? [1.8, 0.7, 0.04] : [0.7, 1.8, 0.04]) : chair ? [0.46, 0.46, 0.04] : [0.12, 0.12, 0.16],
+      yaw,
       r,
+      plant: plant ? name : null,
     };
   }
 
   const height = Math.abs(s[2]);
   const up = applyEuler([0, 0, height / 2], r);
-  const kind = name === "Cylinder" ? "cylinder" : name === "Sphere" ? "sphere" : "box";
+  const kind = name === "Cylinder" ? "cylinder" : name === "Tube" ? "tube" : name === "Sphere" ? "sphere" : name === "Dish1" || name === "Dish2" ? "dish" : name === "SemiArchCh2" ? "arch" : "box";
   return {
     kind,
     center: [p[0] + up[0], p[1] + up[1], p[2] + up[2]],

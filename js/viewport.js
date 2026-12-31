@@ -4,12 +4,131 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { poseFromObject, dirFromYaw } from "./transform.js";
+import { poseFromObject, dirFromYaw, applyEuler } from "./transform.js";
 import { viewColor, shade } from "./materials.js";
 import { itemFootprint, roomWalls, roomPoints, outwardNormal } from "./generate.js";
+import { archProfile, packItem, faceYaw } from "./pack.js";
+import { plantStandIn } from "./plants.js";
 import { ensureCCW } from "./geom.js";
 
 const GREY = 0x9aa3a0;
+
+const geoCache = new Map();
+
+/** Box with flat faces. radius 0 is a hard box; otherwise edges are rounded, faces stay flat. */
+function makeFacedBox(sx, sy, sz, radius, crown = 0) {
+  const hx = sx / 2;
+  const hy = sy / 2;
+  const hz = sz / 2;
+  const r = Math.max(0, Math.min(radius, hx * 0.45, hy * 0.45, hz * 0.45));
+  const geo = new THREE.BoxGeometry(sx, sy, sz, r > 0.001 ? 6 : 1, r > 0.001 ? 4 : 1, r > 0.001 ? 6 : 1);
+  if (r <= 0.001 && crown <= 0) return geo;
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ax = Math.abs(x);
+    const ay = Math.abs(y);
+    const az = Math.abs(z);
+    const ix = hx - r;
+    const iy = hy - r;
+    const iz = hz - r;
+    if (r > 0.001 && (ax > ix || ay > iy || az > iz)) {
+      const cx = Math.max(-ix, Math.min(ix, x));
+      const cy = Math.max(-iy, Math.min(iy, y));
+      const cz = Math.max(-iz, Math.min(iz, z));
+      let dx = x - cx;
+      let dy = y - cy;
+      let dz = z - cz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      x = cx + (dx / len) * r;
+      y = cy + (dy / len) * r;
+      z = cz + (dz / len) * r;
+    }
+    if (crown > 0 && y > hy * 0.35) {
+      const u = 1 - (x / hx) ** 2;
+      const v = 1 - (z / hz) ** 2;
+      y += crown * Math.max(0, u) * Math.max(0, v) * ((y - hy * 0.35) / (hy * 0.65));
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function shapedGeo(kind, sx, sy, sz) {
+  const key = `${kind}:${sx.toFixed(3)}:${sy.toFixed(3)}:${sz.toFixed(3)}`;
+  if (geoCache.has(key)) return geoCache.get(key);
+  const minDim = Math.min(sx, sy, sz);
+  let geo;
+  if (kind === "BoxCh") geo = makeFacedBox(sx, sy, sz, Math.min(0.018, minDim * 0.22));
+  else if (kind === "BoxSoft1") geo = makeFacedBox(sx, sy, sz, minDim * 0.18);
+  else if (kind === "Sofa2") geo = makeFacedBox(sx, sy, sz, minDim * 0.22, sy * 0.08);
+  else if (kind === "Tube") geo = makeTubeGeo();
+  else if (kind === "Dish1" || kind === "Dish2") geo = makeDishGeo(kind === "Dish2" ? 0.32 : 0.24);
+  else if (kind === "SemiArchCh2") geo = makeArchGeo();
+  else geo = makeFacedBox(sx, sy, sz, 0);
+  geoCache.set(key, geo);
+  return geo;
+}
+
+function makeTubeGeo() {
+  const pts = [
+    new THREE.Vector2(0.42, -0.5),
+    new THREE.Vector2(0.5, -0.5),
+    new THREE.Vector2(0.5, 0.5),
+    new THREE.Vector2(0.42, 0.5),
+    new THREE.Vector2(0.42, -0.5),
+  ];
+  return new THREE.LatheGeometry(pts, 28);
+}
+
+function makeDishGeo(rBot) {
+  const pts = [
+    new THREE.Vector2(0.001, -0.5),
+    new THREE.Vector2(rBot, -0.5),
+    new THREE.Vector2(0.46, -0.12),
+    new THREE.Vector2(0.5, 0.5),
+    new THREE.Vector2(0.42, 0.42),
+    new THREE.Vector2(0.28, -0.18),
+    new THREE.Vector2(0.001, -0.28),
+  ];
+  return new THREE.LatheGeometry(pts, 28);
+}
+
+function makeArchGeo() {
+  const shape = new THREE.Shape();
+  const outer = 0.5;
+  const inner = 0.34;
+  shape.absarc(0, 0, outer, 0, Math.PI, false);
+  shape.absarc(0, 0, inner, Math.PI, 0, true);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 18 });
+  geo.translate(0, 0, -0.5);
+  geo.rotateX(Math.PI / 2);
+  return geo;
+}
+
+function marbleTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#f3f0ea";
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "rgba(168, 160, 150, 0.28)";
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) {
+    g.beginPath();
+    g.moveTo(0, 30 + i * 32);
+    for (let x = 0; x <= 256; x += 16) g.lineTo(x, 30 + i * 32 + Math.sin(x * 0.04 + i) * 10);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function skyTexture() {
   const c = document.createElement("canvas");
@@ -46,15 +165,24 @@ export function createViewport(canvas, handlers = {}) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
+  controls.zoomToCursor = true;
+  controls.zoomSpeed = 0.85;
+  controls.rotateSpeed = 0.72;
+  controls.panSpeed = 0.8;
+  controls.screenSpacePanning = true;
   controls.target.set(0, 0.7, 0);
-  controls.maxPolarAngle = Math.PI * 0.49;
-  controls.minDistance = 2;
-  controls.maxDistance = 42;
+  controls.minPolarAngle = 0.18;
+  controls.maxPolarAngle = Math.PI * 0.48;
+  controls.minDistance = 1.6;
+  controls.maxDistance = 36;
   controls.mouseButtons = {
-    LEFT: THREE.MOUSE.ROTATE,
-    MIDDLE: THREE.MOUSE.DOLLY,
-    RIGHT: THREE.MOUSE.PAN,
+    LEFT: -1,
+    MIDDLE: THREE.MOUSE.PAN,
+    RIGHT: THREE.MOUSE.ROTATE,
   };
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (ev.button === 2) controls.mouseButtons.RIGHT = ev.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  });
 
   scene.add(new THREE.HemisphereLight(0xf7f1e6, 0x8d978c, 0.72));
   const sun = new THREE.DirectionalLight(0xfff4e4, 1.35);
@@ -79,6 +207,13 @@ export function createViewport(canvas, handlers = {}) {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  const contact = new THREE.Mesh(
+    new THREE.CircleGeometry(8, 48),
+    new THREE.MeshBasicMaterial({ color: 0x3a342c, transparent: true, opacity: 0.16, depthWrite: false }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.004;
+  scene.add(contact);
 
   const grid = new THREE.GridHelper(40, 40, 0x8b978e, 0xa7b1aa);
   grid.position.y = 0.003;
@@ -93,7 +228,7 @@ export function createViewport(canvas, handlers = {}) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.18, 0.6, 0.82);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.78);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -102,14 +237,21 @@ export function createViewport(canvas, handlers = {}) {
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 18);
-  const sphGeo = new THREE.SphereGeometry(0.5, 18, 12);
+  const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40);
+  const sphGeo = new THREE.SphereGeometry(0.5, 24, 16);
+  const marbleMap = marbleTexture();
 
   let pickables = [];
   let handles = [];
   let lastCam = "";
   let accentHex = 0x1f7a74;
   let handleHex = 0xf08ab4;
+  let animateAcc = false;
+  let focus = null;
+  let dimAmount = 0;
+  let dimTarget = 0;
+  let camTween = null;
+  let savedCam = null;
 
   function resize() {
     const w = canvas.clientWidth;
@@ -174,7 +316,7 @@ export function createViewport(canvas, handlers = {}) {
         opacity: 0.7,
       });
     }
-    if (obj.n === "sofa_ph") {
+    if (obj.n === "sofa_ph" || obj.n === "chair_ph" || obj.n === "bed_ph") {
       return new THREE.MeshStandardMaterial({
         color: 0x3d8f6e,
         roughness: 0.55,
@@ -182,41 +324,153 @@ export function createViewport(canvas, handlers = {}) {
         opacity: 0.28,
       });
     }
-    const hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift);
-    const glass = obj.m === "GlassClear";
+    if (obj.n && obj.n.startsWith("Light")) {
+      return new THREE.MeshStandardMaterial({
+        color: 0xffe2a8,
+        emissive: 0xffc978,
+        emissiveIntensity: 1.6,
+        roughness: 0.3,
+      });
+    }
+    let hex = shade(viewColor(obj.m, 0xc8c2b6), tintShift * 0.25);
+    if (obj.c && obj.c.length === 3) {
+      const r = Math.round(((hex >> 16) & 255) * obj.c[0]);
+      const g = Math.round(((hex >> 8) & 255) * obj.c[1]);
+      const b = Math.round((hex & 255) * obj.c[2]);
+      hex = (r << 16) | (g << 8) | b;
+    }
+    const glass = obj.m === "GlassClear" || obj.m === "GlassRefrThin";
     const glow = obj.m === "Illum FLAT";
     const wood = obj.m && /Wood|wood/.test(obj.m);
-    const fabric = obj.m && /Fabric|Blanket|Leather/.test(obj.m);
+    const fabric = obj.m && /Fabric|Blanket/.test(obj.m);
+    const leather = obj.m && /Leather/.test(obj.m);
+    const metal = obj.m && /metal|Metal/.test(obj.m);
+    const marble = obj.m && /Marble/.test(obj.m);
+    if (glass) {
+      return new THREE.MeshPhysicalMaterial({
+        color: hex,
+        roughness: 0.06,
+        metalness: 0,
+        transmission: 0.72,
+        thickness: 0.04,
+        transparent: true,
+        opacity: 0.55,
+      });
+    }
+    if (marble) {
+      return new THREE.MeshPhysicalMaterial({
+        color: hex,
+        map: marbleMap,
+        roughness: 0.12,
+        metalness: 0.02,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.08,
+      });
+    }
     return new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: glass ? 0.08 : glow ? 0.35 : fabric ? 0.88 : wood ? 0.62 : 0.74,
-      metalness: obj.m && /metal|Metal/.test(obj.m) ? 0.55 : 0.03,
-      transparent: glass,
-      opacity: glass ? 0.34 : 1,
+      roughness: glow ? 0.32 : fabric ? 0.92 : leather ? 0.48 : metal ? 0.28 : wood ? 0.58 : 0.7,
+      metalness: metal ? 0.86 : 0.02,
       emissive: glow ? 0xffe2a0 : 0x000000,
-      emissiveIntensity: glow ? 1.4 : 0,
+      emissiveIntensity: glow ? 1.8 : 0,
     });
+  }
+
+  function orientMesh(mesh, pose) {
+    const r = pose.r || [270, pose.yaw || 0, 0];
+    const xAxis = applyEuler([1, 0, 0], r);
+    const yAxis = applyEuler([0, 0, 1], r);
+    const zAxis = applyEuler([0, 1, 0], r);
+    const basis = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(xAxis[0], xAxis[1], xAxis[2]),
+      new THREE.Vector3(yAxis[0], yAxis[1], yAxis[2]),
+      new THREE.Vector3(zAxis[0], zAxis[1], zAxis[2]),
+    );
+    mesh.quaternion.setFromRotationMatrix(basis);
+  }
+
+  function plantMesh(obj) {
+    const stand = plantStandIn(obj.n, obj.s || [1, 1, 1]);
+    const group = new THREE.Group();
+    const green = new THREE.MeshStandardMaterial({ color: stand.kind === "wheat" ? 0x8a7a42 : 0x5f7d52, roughness: 0.9 });
+    if (stand.kind === "tree") {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, stand.h * 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x6a5340, roughness: 0.86 }));
+      trunk.position.y = stand.h * 0.22;
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(stand.r * 0.7, 10, 8), green);
+      crown.position.y = stand.h * 0.62;
+      crown.scale.y = 0.85;
+      group.add(trunk, crown);
+    } else if (stand.kind === "bush") {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(stand.r * 0.42, 8, 6), green);
+        leaf.position.set(Math.cos(a) * stand.r * 0.28, stand.h * 0.42, Math.sin(a) * stand.r * 0.28);
+        group.add(leaf);
+      }
+    } else {
+      const blades = stand.kind === "wheat" ? 9 : 7;
+      for (let i = 0; i < blades; i++) {
+        const a = (i / blades) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, stand.h * (stand.kind === "wheat" ? 0.95 : 0.7), 0.02), green);
+        blade.position.set(Math.cos(a) * stand.r * 0.22, stand.h * 0.38, Math.sin(a) * stand.r * 0.22);
+        blade.rotation.z = Math.cos(a) * 0.35;
+        blade.rotation.x = Math.sin(a) * 0.35;
+        group.add(blade);
+      }
+    }
+    group.position.set(obj.p[0], obj.p[1], obj.p[2]);
+    group.rotation.y = THREE.MathUtils.degToRad((obj.r && obj.r[1]) || 0);
+    group.userData.plant = true;
+    return group;
   }
 
   function addObjectMesh(obj, owner, grey, index) {
     const pose = poseFromObject(obj);
+    if (obj._archReveal) return;
+    if (pose.kind === "plant" && obj.n !== "plant_1") {
+      const mesh = plantMesh(obj);
+      mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
+      content.add(mesh);
+      if (!grey) mesh.traverse((n) => { if (n.isMesh) pickables.push(n); });
+      mesh.traverse((n) => { if (n.isMesh) n.userData = mesh.userData; });
+      return;
+    }
+    if (obj.n === "plant_1") {
+      const mesh = plantMesh(obj);
+      mesh.userData = { owner, name: obj.n };
+      content.add(mesh);
+      mesh.traverse((n) => { if (n.isMesh) { n.userData = mesh.userData; if (!grey) pickables.push(n); } });
+      return;
+    }
     let mesh;
     if (pose.kind === "cylinder") {
       mesh = new THREE.Mesh(cylGeo, materialFor(obj, grey, (index % 5) * 4 - 8));
       mesh.scale.set(pose.diameter, pose.length, pose.diameter);
+    } else if (pose.kind === "tube" || pose.kind === "dish" || pose.kind === "arch") {
+      const geo = shapedGeo(obj.n, pose.size[0], pose.size[2], pose.size[1]);
+      mesh = new THREE.Mesh(geo, materialFor(obj, grey, 0));
+      mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     } else if (pose.kind === "sphere") {
       mesh = new THREE.Mesh(sphGeo, materialFor(obj, grey, 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
+    } else if (pose.kind === "plant") {
+      mesh = plantMesh(obj);
     } else {
-      mesh = new THREE.Mesh(boxGeo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
-      mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
+      const geo = shapedGeo(obj.n, pose.size[0], pose.size[2], pose.size[1]);
+      mesh = new THREE.Mesh(geo, materialFor(obj, grey, obj.m && /Wood|wood/.test(obj.m) ? (index % 7) * 3 - 9 : 0));
     }
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
-    mesh.rotation.order = "YXZ";
-    mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
-    mesh.castShadow = obj.n !== "sofa_ph";
+    orientMesh(mesh, pose);
+    const soft = obj.m && /Fabric|Blanket|Leather/.test(obj.m);
+    mesh.castShadow = obj.n !== "sofa_ph" && !soft;
+    if (soft && mesh.material) mesh.material.shadowSide = THREE.FrontSide;
     mesh.receiveShadow = true;
-    mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall };
+    mesh.userData = { owner, name: obj.n, role: obj._role, wall: obj._wall, acc: !!obj._acc };
+    if (obj._acc && animateAcc) {
+      const delay = (obj._drop || 0) * 45;
+      mesh.position.y += 0.1;
+      mesh.userData.drop = { from: mesh.position.y, to: mesh.position.y - 0.1, t0: performance.now() + delay };
+    }
     content.add(mesh);
     if (!grey) pickables.push(mesh);
   }
@@ -285,12 +539,24 @@ export function createViewport(canvas, handlers = {}) {
 
       if (item.type !== "rug") {
         const dir = dirFromYaw(item.yaw || 0);
-        const knob = new THREE.Mesh(
-          new THREE.SphereGeometry(0.065, 18, 14),
-          new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.32 }),
-        );
-        knob.position.set(item.x + dir[0] * (fp.w / 2 + 0.14), y + 0.16, item.z + dir[1] * (fp.w / 2 + 0.14));
-        addHandle(knob, { type: "widen" });
+        const side = [-dir[1], dir[0]];
+        for (const sign of [-1, 1]) {
+          const tab = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.08, 0.16),
+            new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.4, emissive: accentHex, emissiveIntensity: 0.2 }),
+          );
+          tab.position.set(item.x + dir[0] * sign * (fp.w / 2 + 0.12), y + 0.16, item.z + dir[1] * sign * (fp.w / 2 + 0.12));
+          tab.rotation.y = THREE.MathUtils.degToRad(item.yaw || 0);
+          addHandle(tab, { type: "widen" });
+        }
+        if (["coffee", "rug", "dining", "bookshelf", "lsofa"].includes(item.type) === false && item.depth) {
+          const tab = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.08, 0.08),
+            new THREE.MeshStandardMaterial({ color: 0xf0c36a, roughness: 0.4 }),
+          );
+          tab.position.set(item.x + side[0] * (fp.d / 2 + 0.12), y + 0.16, item.z + side[1] * (fp.d / 2 + 0.12));
+          addHandle(tab, { type: "deepen" });
+        }
       }
     }
     if (selection.kind === "room" && selection.room) {
@@ -311,13 +577,144 @@ export function createViewport(canvas, handlers = {}) {
     }
   }
 
-  function setScene(groups, selection) {
+  function     setScene(groups, selection, rooms, view) {
     clearContent();
     let i = 0;
     for (const group of groups) {
       for (const obj of group.objects) addObjectMesh(obj, { kind: group.kind, id: group.id }, group.grey, i++);
     }
+    drawArchLiners(rooms, view);
     drawSelection(selection);
+    applyDim();
+  }
+
+  function drawArchLiners(rooms, view) {
+    for (const room of rooms || []) {
+      const pts = ensureCCW(roomPoints(room));
+      const walls = roomWalls(room);
+      for (const op of room.openings || []) {
+        const pack = op.pack ? packItem(op.pack) : null;
+        const arch = pack ? archProfile(pack) : null;
+        if (!arch) continue;
+        const crown = Math.max(...arch.samples.map((s) => s.y));
+        const round = crown >= arch.spring + arch.radius - 0.12;
+        const wall = walls.find((w) => w.index === op.wallIndex);
+        if (!wall) continue;
+        if (view?.mode === "down" || (view?.mode === "cutaway" && view.camera && (view.camera[0] - wall.mid[0]) * outwardNormal(wall, pts)[0] + (view.camera[1] - wall.mid[1]) * outwardNormal(wall, pts)[1] > 0.02)) continue;
+        const inward = [-outwardNormal(wall, pts)[0], -outwardNormal(wall, pts)[1]];
+        const along = op.t * wall.len;
+        const wx = wall.a[0] + (wall.dx / wall.len) * along;
+        const wz = wall.a[1] + (wall.dz / wall.len) * along;
+        const shape = new THREE.Shape();
+        const r = arch.radius;
+        const band = 0.07;
+        if (round) {
+          shape.absarc(0, 0, r + band, Math.PI, 0, true);
+          shape.absarc(0, 0, Math.max(0.05, r - 0.035), 0, Math.PI, false);
+        } else {
+          const pts = arch.samples;
+          shape.moveTo(pts[0].x, pts[0].y - arch.spring);
+          for (const pt of pts) shape.lineTo(pt.x, pt.y - arch.spring);
+          for (let i = pts.length - 1; i >= 0; i--) shape.lineTo(pts[i].x, pts[i].y - arch.spring + band);
+          shape.closePath();
+        }
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: (room.thickness || 0.15) + 0.03, bevelEnabled: false, curveSegments: 32 });
+        const mat = new THREE.MeshStandardMaterial({ color: viewColor(room.wallMaterial || "plaster_1", 0xe8e0d2), roughness: 0.86 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(wx + inward[0] * ((room.thickness || 0.15) / 2 + 0.012), (room.baseY || 0) + arch.spring, wz + inward[1] * ((room.thickness || 0.15) / 2 + 0.012));
+        mesh.rotation.y = THREE.MathUtils.degToRad(faceYaw(inward));
+        content.add(mesh);
+      }
+    }
+  }
+
+  function applyDim() {
+    const focusId = dimTarget > 0.01 && focus ? focus.id : null;
+    content.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.material || !mesh.userData.owner) return;
+      const on = !focusId || mesh.userData.owner.id === focusId;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat.userData.baseOpacity == null) mat.userData.baseOpacity = mat.opacity;
+        mat.transparent = mat.transparent || dimAmount > 0.02;
+        mat.opacity = on ? mat.userData.baseOpacity : mat.userData.baseOpacity * (1 - dimAmount * 0.72);
+        mat.color && mat.userData.baseColor == null && (mat.userData.baseColor = mat.color.clone());
+        if (mat.userData.baseColor) {
+          mat.color.copy(mat.userData.baseColor);
+          if (!on) {
+            const grey = (mat.color.r + mat.color.g + mat.color.b) / 3;
+            mat.color.r += (grey - mat.color.r) * dimAmount * 0.7;
+            mat.color.g += (grey - mat.color.g) * dimAmount * 0.7;
+            mat.color.b += (grey - mat.color.b) * dimAmount * 0.7;
+            mat.color.multiplyScalar(1 - dimAmount * 0.28);
+          }
+        }
+      }
+    });
+  }
+
+  let hoverId = null;
+  function setHover(id) {
+    hoverId = id;
+    canvas.style.cursor = id ? "pointer" : "";
+    content.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.material || !mesh.userData.owner) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!mat.emissive) continue;
+        const on = id && mesh.userData.owner.id === id;
+        mat.emissive.setHex(on ? accentHex : 0x000000);
+        mat.emissiveIntensity = on ? 0.18 : (mat.userData.glow || 0);
+      }
+    });
+  }
+
+  function setBuildPreview(spec) {
+    const old = overlay.getObjectByName("build-preview");
+    if (old) {
+      overlay.remove(old);
+      old.traverse((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) n.material.dispose();
+      });
+    }
+    if (!spec) return;
+    const group = new THREE.Group();
+    group.name = "build-preview";
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xe8e0d2,
+      transparent: true,
+      opacity: spec.ghost === false ? 0.92 : 0.48,
+      roughness: 0.8,
+      depthWrite: false,
+    });
+    for (const wall of spec.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, spec.height || 2.8, 0.15), mat);
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2, (spec.baseY || 0) + (spec.height || 2.8) / 2, (wall.a[1] + wall.b[1]) / 2);
+      mesh.rotation.y = Math.atan2(dx, dz);
+      group.add(mesh);
+    }
+    if (spec.floor && spec.floor.length > 2) {
+      const shape = new THREE.Shape(spec.floor.map((p) => new THREE.Vector2(p[0], -p[1])));
+      const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0xc9a36a, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.03;
+      group.add(floor);
+    }
+    if (spec.snap) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.12, 0.2, 24),
+        new THREE.MeshBasicMaterial({ color: accentHex, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(spec.snap[0], 0.04, spec.snap[1]);
+      group.add(ring);
+    }
+    overlay.add(group);
   }
 
   function setPreview(points, closed) {
@@ -343,6 +740,32 @@ export function createViewport(canvas, handlers = {}) {
   }
 
   function tick() {
+    const now = performance.now();
+    content.traverse((mesh) => {
+      const drop = mesh.userData?.drop;
+      if (!drop) return;
+      if (now < drop.t0) {
+        mesh.position.y = drop.from;
+        return;
+      }
+      const u = Math.min(1, (now - drop.t0) / 250);
+      const e = 1 - Math.pow(1 - u, 3);
+      const settle = u > 0.72 ? Math.sin((u - 0.72) * Math.PI) * 0.012 : 0;
+      mesh.position.y = drop.from + (drop.to - drop.from) * e + settle;
+      if (u >= 1) {
+        mesh.position.y = drop.to;
+        delete mesh.userData.drop;
+      }
+    });
+    if (camTween) {
+      const u = Math.min(1, (now - camTween.t0) / 600);
+      const e = u * u * (3 - 2 * u);
+      camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+      controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+      if (u >= 1) camTween = null;
+    }
+    dimAmount += (dimTarget - dimAmount) * 0.08;
+    if (Math.abs(dimTarget - dimAmount) > 0.002 || dimAmount > 0.01) applyDim();
     controls.update();
     composer.render();
     const key = `${camera.position.x.toFixed(2)},${camera.position.z.toFixed(2)},${camera.position.y.toFixed(2)}`;
@@ -372,6 +795,24 @@ export function createViewport(canvas, handlers = {}) {
     hitHandle,
     setScene,
     setPreview,
+    setBuildPreview,
+    setHover,
+    hoverAt(ev) {
+      setPointer(ev);
+      const hits = raycaster.intersectObjects(pickables, false);
+      return hits[0]?.object.userData.owner || null;
+    },
+    panBy(dx, dz) {
+      camera.position.x += dx;
+      camera.position.z += dz;
+      controls.target.x += dx;
+      controls.target.z += dz;
+    },
+    yawBy(deg) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+      camera.position.copy(controls.target).add(offset);
+    },
     cameraXZ,
     setOrbitEnabled(on) {
       controls.enabled = on;
@@ -402,8 +843,57 @@ export function createViewport(canvas, handlers = {}) {
       camera.position.copy(controls.target).add(offset);
     },
     resetView() {
+      focus = null;
+      dimTarget = 0;
       camera.position.set(7.4, 6.2, 8.6);
       controls.target.set(0, 0.7, 0);
+    },
+    setView(pos, target) {
+      focus = null;
+      camera.position.set(pos[0], pos[1], pos[2]);
+      controls.target.set(target[0], target[1], target[2]);
+      controls.update();
+    },
+    focusItem(item, span = 1.6) {
+      if (!item) {
+        this.clearFocus();
+        return;
+      }
+      if (!savedCam) {
+        savedCam = { pos: camera.position.clone(), target: controls.target.clone() };
+      }
+      const target = new THREE.Vector3(item.x + 0.35, 0.42 + (item.elev || 0) + (item.baseY || 0), item.z);
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const dist = Math.max(1.15, (span * 0.92) / Math.tan(fov / 2));
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      if (dir.lengthSq() < 0.01) dir.set(0.55, 0.42, 0.72).normalize();
+      const pos = target.clone().add(dir.multiplyScalar(dist));
+      focus = { id: item.id, target, pos };
+      camTween = {
+        t0: performance.now(),
+        fromPos: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+        toPos: pos,
+        toTarget: target,
+      };
+      dimTarget = 0.62;
+    },
+    clearFocus() {
+      focus = null;
+      dimTarget = 0;
+      if (savedCam) {
+        camTween = {
+          t0: performance.now(),
+          fromPos: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+          toPos: savedCam.pos.clone(),
+          toTarget: savedCam.target.clone(),
+        };
+        savedCam = null;
+      }
+    },
+    setAnimateAccessories(on) {
+      animateAcc = !!on;
     },
   };
 }
@@ -432,11 +922,17 @@ export function renderItemThumbnail(objects, size = 128) {
   for (const obj of objects) {
     if (!obj.s && obj.n !== "sofa_ph") continue;
     const pose = poseFromObject(obj);
+    const geo = pose.kind === "cylinder" || pose.kind === "tube"
+      ? new THREE.CylinderGeometry(0.5, 0.5, 1, 16)
+      : pose.kind === "sphere" || pose.kind === "dish"
+        ? new THREE.SphereGeometry(0.5, 16, 12)
+        : boxGeo;
     const mesh = new THREE.Mesh(
-      boxGeo,
+      geo,
       new THREE.MeshStandardMaterial({ color: viewColor(obj.m, 0xb7a48a), roughness: 0.7 }),
     );
-    mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
+    if (pose.kind === "cylinder" || pose.kind === "tube") mesh.scale.set(pose.diameter, pose.length, pose.diameter);
+    else mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
     mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
     scene.add(mesh);
