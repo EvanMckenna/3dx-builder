@@ -247,7 +247,8 @@ function pushFloorBox(out, x0, z0, x1, z1, mat) {
 }
 
 function generateFloor(out, room, pts) {
-  const floor = room.floor || { kind: "planks", pattern: "straight" };
+  if (!room.floor) return;
+  const floor = room.floor;
   const floorMat = floor.material || (floor.kind === "tiles" ? MAT.marble : MAT.floorWood);
   const pad = (room.thickness || WALL_T) / 2;
   if (isRectPoly(pts)) {
@@ -426,7 +427,7 @@ export function generateRoom(room, view = null, others = []) {
   const fullH = room.height || WALL_H;
   const thick = room.thickness || WALL_T;
   const wallMatDefault = room.wallMaterial || MAT.plaster;
-  if (!open) generateFloor(out, room, pts);
+  if (!open && room.floor) generateFloor(out, room, pts);
   const walls = roomWalls(room);
   const removed = new Set(room.removedWalls || []);
   for (const wall of walls) {
@@ -778,7 +779,31 @@ export function generateItem(item) {
   return [];
 }
 
+const modularFootprints = new Map();
+
+function modularFootprint(item) {
+  const key = `${item.type}|${item.modules || 1}|${item.detail || "high"}|${item.levels || 0}`;
+  if (modularFootprints.has(key)) return modularFootprints.get(key);
+  const posed = { ...item, x: 0, z: 0, yaw: 0, livedIn: 0, baseY: 0, elev: 0 };
+  const local = partsToLocal(posed, generateItem(posed) || []);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const part of local) {
+    if (!part.p || !part.s) continue;
+    x0 = Math.min(x0, part.p[0] - Math.abs(part.s[0]) / 2);
+    x1 = Math.max(x1, part.p[0] + Math.abs(part.s[0]) / 2);
+    z0 = Math.min(z0, part.p[2] - Math.abs(part.s[1]) / 2);
+    z1 = Math.max(z1, part.p[2] + Math.abs(part.s[1]) / 2);
+  }
+  const fp = Number.isFinite(x0) ? { w: Math.max(0.2, x1 - x0), d: Math.max(0.2, z1 - z0) } : { w: 1, d: 1 };
+  modularFootprints.set(key, fp);
+  return fp;
+}
+
 export function itemFootprint(item) {
+  if (modularSpec(item.type)) return modularFootprint(item);
   const packed = packFootprint(item);
   if (packed) return packed;
   const hero = heroFootprint(item.type === "sofa" ? { ...item, type: "linensofa" } : item);

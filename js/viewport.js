@@ -854,6 +854,7 @@ export function createViewport(canvas, handlers = {}) {
     },
     setView(pos, target) {
       focus = null;
+      camTween = null;
       camera.position.set(pos[0], pos[1], pos[2]);
       controls.target.set(target[0], target[1], target[2]);
       controls.update();

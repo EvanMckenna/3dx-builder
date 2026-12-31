@@ -996,24 +996,26 @@ function renderProps() {
       String(room.height || 2.8),
       (id) => { pushHistory(); room.height = Number(id); state.levelHeights[state.level] = Number(id); refresh(); },
     ));
-    propsBody.appendChild(label("Floor"));
-    propsBody.appendChild(seg([{ id: "planks", label: "Planks" }, { id: "tiles", label: "Tiles" }], room.floor.kind, (id) => {
-      pushHistory();
-      room.floor.kind = id;
-      room.floor.pattern = id === "tiles" ? "square" : "straight";
-      refresh();
-    }));
-    const patterns = room.floor.kind === "tiles"
-      ? [{ id: "square", label: "Square" }, { id: "large", label: "Large format" }]
-      : [{ id: "straight", label: "Straight" }, { id: "herringbone", label: "Herringbone" }];
-    propsBody.appendChild(seg(patterns, room.floor.pattern, (id) => { pushHistory(); room.floor.pattern = id; refresh(); }));
+    if (!room.open && room.floor) {
+      propsBody.appendChild(label("Floor"));
+      propsBody.appendChild(seg([{ id: "planks", label: "Planks" }, { id: "tiles", label: "Tiles" }], room.floor.kind, (id) => {
+        pushHistory();
+        room.floor.kind = id;
+        room.floor.pattern = id === "tiles" ? "square" : "straight";
+        refresh();
+      }));
+      const patterns = room.floor.kind === "tiles"
+        ? [{ id: "square", label: "Square" }, { id: "large", label: "Large format" }]
+        : [{ id: "straight", label: "Straight" }, { id: "herringbone", label: "Herringbone" }];
+      propsBody.appendChild(seg(patterns, room.floor.pattern, (id) => { pushHistory(); room.floor.pattern = id; refresh(); }));
+    }
     propsBody.appendChild(label("Material"));
     propsBody.appendChild(materialSwatches(room.wallMaterial, (id) => {
       pushHistory();
-      if (id === "tiles") {
+      if (id === "tiles" && room.floor) {
         room.floor.kind = "tiles";
         room.floor.pattern = "square";
-      } else if (SWATCHES.find((s) => s.id === id)?.kind === "floor") {
+      } else if (room.floor && SWATCHES.find((s) => s.id === id)?.kind === "floor") {
         room.floor.kind = "planks";
         room.floor.material = id;
       } else {
@@ -1256,6 +1258,7 @@ function paintAt(ev, ground) {
     const room = state.rooms.find((r) => (r.level || 0) === state.level && pointInPoly(ground[0], ground[1], ensureCCW(roomPoints(r))));
     if (!room) return;
     pushHistory();
+    if (!room.floor) room.floor = { kind: "planks", pattern: "straight" };
     if (state.paint === "tiles") {
       room.floor.kind = "tiles";
       room.floor.pattern = "square";
@@ -1569,6 +1572,50 @@ function mergeWallRunIntoRoom(points) {
   return null;
 }
 
+function closeDrawnWalls() {
+  const open = state.rooms.filter((room) => room.open && (room.level || 0) === state.level && room.points?.length >= 2);
+  if (open.length < 3) return;
+  const key = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
+  const segs = open.map((room) => ({ room, a: room.points[0], b: room.points[room.points.length - 1] }));
+  const adj = new Map();
+  for (const seg of segs) {
+    for (const [from, to] of [[seg.a, seg.b], [seg.b, seg.a]]) {
+      const id = key(from);
+      if (!adj.has(id)) adj.set(id, []);
+      adj.get(id).push({ seg, to });
+    }
+  }
+  const newest = segs[segs.length - 1];
+  const startKey = key(newest.a);
+  const stack = [{ at: newest.b, path: [newest], keys: new Set([startKey, key(newest.b)]) }];
+  while (stack.length) {
+    const node = stack.pop();
+    if (key(node.at) === startKey && node.path.length >= 3) {
+      let cursor = newest.a;
+      const ordered = [cursor];
+      for (const seg of node.path) {
+        cursor = key(seg.a) === key(cursor) ? seg.b : seg.a;
+        ordered.push(cursor);
+      }
+      ordered.pop();
+      const used = new Set(node.path.map((seg) => seg.room));
+      const room = defaultRoomPoly(ordered, { level: state.level, baseY: levelY(), height: levelHeight() });
+      room.floor = null;
+      state.rooms = state.rooms.filter((entry) => !used.has(entry));
+      state.rooms.push(room);
+      state.selection = { kind: "room", id: room.id };
+      statusEl.textContent = "Walls joined. Add a floor from the catalogue.";
+      return;
+    }
+    for (const next of adj.get(key(node.at)) || []) {
+      if (node.path.includes(next.seg)) continue;
+      const nextKey = key(next.to);
+      if (nextKey !== startKey && node.keys.has(nextKey)) continue;
+      stack.push({ at: next.to, path: [...node.path, next.seg], keys: new Set([...node.keys, nextKey]) });
+    }
+  }
+}
+
 function finishWallRun(closed) {
   if (!wallRun || wallRun.points.length < 2) {
     wallRun = null;
@@ -1747,6 +1794,7 @@ function onPointerUp(ev) {
       const room = defaultWallRun([wallDragFrom, end], { level: state.level, baseY: levelY(), height: levelHeight() });
       state.rooms.push(room);
       state.selection = { kind: "room", id: room.id };
+      closeDrawnWalls();
     }
     refresh();
     return;
@@ -1891,6 +1939,13 @@ document.querySelectorAll(".shop-btn").forEach((btn) => {
   });
 });
 document.getElementById("house-back")?.addEventListener("click", () => applyHousePart("house"));
+document.getElementById("catalogue-toggle")?.addEventListener("click", () => {
+  const collapsed = document.documentElement.classList.toggle("catalogue-collapsed");
+  const button = document.getElementById("catalogue-toggle");
+  button.textContent = collapsed ? "Show catalogue" : "Hide catalogue";
+  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  viewport.resize();
+});
 
 document.getElementById("catalogue-search").addEventListener("input", (ev) => {
   state.query = ev.target.value;
