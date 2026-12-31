@@ -157,9 +157,9 @@ export function createViewport(canvas, handlers = {}) {
 
   const scene = new THREE.Scene();
   scene.background = skyTexture();
-  scene.fog = new THREE.Fog(0xdde6ea, 32, 70);
+  scene.fog = null;
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 480);
   camera.position.set(7.4, 6.2, 8.6);
 
   const controls = new OrbitControls(camera, canvas);
@@ -174,7 +174,7 @@ export function createViewport(canvas, handlers = {}) {
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI * 0.48;
   controls.minDistance = 1.6;
-  controls.maxDistance = 36;
+  controls.maxDistance = 96;
   controls.mouseButtons = {
     LEFT: -1,
     MIDDLE: THREE.MOUSE.PAN,
@@ -192,16 +192,16 @@ export function createViewport(canvas, handlers = {}) {
   sun.shadow.bias = -0.00025;
   sun.shadow.radius = 3;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 46;
-  sun.shadow.camera.left = -18;
-  sun.shadow.camera.right = 18;
-  sun.shadow.camera.top = 18;
-  sun.shadow.camera.bottom = -18;
+  sun.shadow.camera.far = 80;
+  sun.shadow.camera.left = -28;
+  sun.shadow.camera.right = 28;
+  sun.shadow.camera.top = 28;
+  sun.shadow.camera.bottom = -28;
   scene.add(sun);
   scene.add(new THREE.AmbientLight(0xffffff, 0.12));
 
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(36, 64),
+    new THREE.CircleGeometry(110, 72),
     new THREE.MeshStandardMaterial({ color: 0xc5cfc6, roughness: 0.96, metalness: 0 }),
   );
   ground.rotation.x = -Math.PI / 2;
@@ -215,7 +215,7 @@ export function createViewport(canvas, handlers = {}) {
   contact.position.y = 0.004;
   scene.add(contact);
 
-  const grid = new THREE.GridHelper(40, 40, 0x8b978e, 0xa7b1aa);
+  const grid = new THREE.GridHelper(80, 80, 0x8b978e, 0xa7b1aa);
   grid.position.y = 0.003;
   grid.material.transparent = true;
   grid.material.opacity = 0.72;
@@ -574,6 +574,14 @@ export function createViewport(canvas, handlers = {}) {
         arrow.lookAt(wall.mid[0] + n[0] * 2, y0 + 0.55, wall.mid[1] + n[1] * 2);
         addHandle(arrow, { type: "wall", roomId: room.id, wallIndex: wall.index, nx: n[0], nz: n[1] });
       }
+      for (let i = 0; i < pts.length; i++) {
+        const node = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, emissive: accentHex, emissiveIntensity: 0.15 }),
+        );
+        node.position.set(pts[i][0], y0 + 0.12, pts[i][1]);
+        addHandle(node, { type: "node", roomId: room.id, index: i });
+      }
     }
   }
 
@@ -895,6 +903,12 @@ export function createViewport(canvas, handlers = {}) {
     setAnimateAccessories(on) {
       animateAcc = !!on;
     },
+    setHorizonFade(on) {
+      scene.fog = on ? new THREE.Fog(0xdde6ea, 168, 260) : null;
+    },
+    horizonFadeEnabled() {
+      return !!scene.fog;
+    },
   };
 }
 
@@ -909,7 +923,7 @@ function thumbnailRenderer(size) {
   return thumbRenderer;
 }
 
-export function renderItemThumbnail(objects, size = 128) {
+export function renderItemThumbnail(objects, size = 192) {
   const renderer = thumbnailRenderer(size);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a9188, 1));
@@ -936,11 +950,12 @@ export function renderItemThumbnail(objects, size = 128) {
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
     mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
     scene.add(mesh);
-    min.min(new THREE.Vector3(pose.center[0] - 0.4, pose.center[1] - 0.4, pose.center[2] - 0.4));
-    max.max(new THREE.Vector3(pose.center[0] + 0.4, pose.center[1] + 0.4, pose.center[2] + 0.4));
+    const reach = Math.max(pose.size?.[0] || pose.diameter || 0.3, pose.size?.[1] || pose.diameter || 0.3, pose.size?.[2] || pose.length || 0.3) * 0.55;
+    min.min(new THREE.Vector3(pose.center[0] - reach, pose.center[1] - reach, pose.center[2] - reach));
+    max.max(new THREE.Vector3(pose.center[0] + reach, pose.center[1] + reach, pose.center[2] + reach));
   }
   const center = min.clone().add(max).multiplyScalar(0.5);
-  const span = Math.max(max.x - min.x, max.y - min.y, max.z - min.z, 1.2);
+  const span = Math.max(max.x - min.x, max.y - min.y, max.z - min.z, 0.35);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
   camera.position.set(center.x + span * 0.9, center.y + span * 0.7, center.z + span * 1.05);
   camera.lookAt(center);
