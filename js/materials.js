@@ -28,6 +28,10 @@ export const MAT = {
 
 export const VIEW_COLOR = {
   plaster_1: 0xe8e0d2,
+  PlasterTerracotta: 0xc76b47,
+  Fabric_Carpet: 0xcfc6b8,
+  old_glossy_plastic: 0xd8d2c8,
+  WoodZebranoY: 0x8a6238,
   WoodSmoothY: 0xb8884e,
   WoodSmoothX: 0xa67842,
   WoodTeakX: 0x8d5a32,

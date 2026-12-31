@@ -18,6 +18,7 @@ import { buildPickables, exportWorld, downloadWorld, parseWorld, sceneObjectCoun
 import { dirFromYaw, clamp } from "./transform.js";
 import { MAT } from "./materials.js";
 import { plantsForPot, plantSizeUnverified, PLANTER_TYPES } from "./plants.js";
+import { catalogueFromPack, packItem, openingSize } from "./pack.js";
 
 const CATALOGUE = [
   { type: "wall", cat: "build", part: "walls", sub: "draw", name: "Wall tool", blurb: "Click corners" },
@@ -50,19 +51,20 @@ const CATALOGUE = [
   { type: "featurewall", cat: "build", part: "walls", sub: "draw", name: "Feature wall", blurb: "Marble, brass reveals" },
   { type: "partition", cat: "build", part: "walls", sub: "draw", name: "Fluted glass", blurb: "Ribbed partition" },
   { type: "firewall", cat: "build", part: "walls", sub: "draw", name: "TV / fire wall", blurb: "Marble and hearth" },
-  { type: "lsofa", cat: "live", part: "living", sub: "seat", name: "Modular sofa", blurb: "Oatmeal, deep seat", rooms: ["living"] },
-  { type: "armchair", cat: "live", part: "living", sub: "seat", name: "Armchair", blurb: "Matches the sofa", rooms: ["living"] },
-  { type: "coffee", cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Marble, 42 cm", rooms: ["living", "decor"] },
-  { type: "sidetable", cat: "live", part: "living", sub: "table", name: "Side table", blurb: "Walnut and marble", rooms: ["living", "bedroom"] },
-  { type: "rug", cat: "live", part: "living", sub: "soft", name: "Wool rug", blurb: "Border and field", rooms: ["living", "bedroom", "decor"] },
-  { type: "bookshelf", cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "Light book spines", rooms: ["living", "bedroom"] },
-  { type: "dining", cat: "live", part: "kitchen", sub: "table", name: "Dining set", blurb: "Table and chairs", rooms: ["kitchen"] },
-  { type: "sideboard", cat: "live", part: "kitchen", sub: "store", name: "Sideboard", blurb: "Console vignette", rooms: ["kitchen", "living"] },
-  { type: "island", cat: "live", part: "kitchen", sub: "table", name: "Kitchen island", blurb: "Shelf, jars, mugs", rooms: ["kitchen"] },
-  { type: "tallcyl", cat: "live", part: "decor", sub: "planter", name: "Tall planter", blurb: "Floor pot, plant_1", rooms: ["decor", "living"] },
-  { type: "bowlplanter", cat: "live", part: "decor", sub: "planter", name: "Bowl planter", blurb: "Wide and low", rooms: ["decor", "living"] },
-  { type: "sqplanter", cat: "live", part: "decor", sub: "planter", name: "Square planter", blurb: "Concrete cube", rooms: ["decor"] },
-  { type: "tablepot", cat: "live", part: "decor", sub: "planter", name: "Table pot", blurb: "Small GrS plant", rooms: ["decor"] },
+  ...catalogueFromPack(),
+  { type: "lsofa", experimental: true, cat: "live", part: "living", sub: "seat", name: "Modular sofa", blurb: "Experimental", rooms: ["living"] },
+  { type: "armchair", experimental: true, cat: "live", part: "living", sub: "seat", name: "Armchair", blurb: "Matches the sofa", rooms: ["living"] },
+  { type: "coffee", experimental: true, cat: "live", part: "living", sub: "table", name: "Coffee table", blurb: "Marble, 42 cm", rooms: ["living", "decor"] },
+  { type: "sidetable", experimental: true, cat: "live", part: "living", sub: "table", name: "Side table", blurb: "Walnut and marble", rooms: ["living", "bedroom"] },
+  { type: "rug", experimental: true, cat: "live", part: "living", sub: "soft", name: "Wool rug", blurb: "Border and field", rooms: ["living", "bedroom", "decor"] },
+  { type: "bookshelf", experimental: true, cat: "live", part: "living", sub: "store", name: "Bookcase", blurb: "Light book spines", rooms: ["living", "bedroom"] },
+  { type: "dining", experimental: true, cat: "live", part: "kitchen", sub: "table", name: "Dining set", blurb: "Table and chairs", rooms: ["kitchen"] },
+  { type: "sideboard", experimental: true, cat: "live", part: "kitchen", sub: "store", name: "Sideboard", blurb: "Console vignette", rooms: ["kitchen", "living"] },
+  { type: "island", experimental: true, cat: "live", part: "kitchen", sub: "table", name: "Kitchen island", blurb: "Shelf, jars, mugs", rooms: ["kitchen"] },
+  { type: "tallcyl", experimental: true, cat: "live", part: "decor", sub: "planter", name: "Tall planter", blurb: "Floor pot, plant_1", rooms: ["decor", "living"] },
+  { type: "bowlplanter", experimental: true, cat: "live", part: "decor", sub: "planter", name: "Bowl planter", blurb: "Wide and low", rooms: ["decor", "living"] },
+  { type: "sqplanter", experimental: true, cat: "live", part: "decor", sub: "planter", name: "Square planter", blurb: "Concrete cube", rooms: ["decor"] },
+  { type: "tablepot", experimental: true, cat: "live", part: "decor", sub: "planter", name: "Table pot", blurb: "Small GrS plant", rooms: ["decor"] },
   { type: "tvwall", cat: "live", experimental: true, part: "living", sub: "store", name: "Slat TV wall", blurb: "Experimental", rooms: ["living"] },
   { type: "bed", cat: "live", experimental: true, part: "bedroom", sub: "soft", name: "King bed", blurb: "Experimental", rooms: ["bedroom"] },
   { type: "nightstand", cat: "live", experimental: true, part: "bedroom", sub: "store", name: "Nightstand", blurb: "Experimental", rooms: ["bedroom"] },
@@ -83,10 +85,14 @@ const HOUSE_LABELS = {
   trim: "Trim",
   foundation: "Foundation",
   living: "Living",
-  kitchen: "Kitchen / dining",
+  kitchen: "Kitchen",
+  dining: "Dining",
   bedroom: "Bedroom",
   bathroom: "Bathroom",
-  decor: "Decor & lighting",
+  decor: "Decor",
+  plants: "Plants",
+  soft: "Soft goods",
+  lighting: "Lighting",
   architecture: "Architecture",
   lighting: "Lighting",
 };
@@ -144,7 +150,7 @@ const SNAP_STEPS = [1, 0.5, 0.25];
 const WALL_MODES = ["up", "cutaway", "down"];
 const WALL_LABELS = { up: "Walls up", cutaway: "Cutaway", down: "Walls down" };
 const LEVEL_STEP = 3.2;
-const FURNITURE_PARTS = new Set(["living", "kitchen", "bedroom", "bathroom", "decor", "architecture", "lighting"]);
+const FURNITURE_PARTS = new Set(["living", "kitchen", "dining", "bedroom", "bathroom", "decor", "plants", "soft", "lighting"]);
 
 const canvas = document.getElementById("view");
 const propsBody = document.getElementById("props-body");
@@ -470,6 +476,10 @@ function activateEntry(entry) {
     renderCatalogue();
   } else if (entry.type.startsWith("roof-") || entry.type === "cornice" || entry.type === "trim-cornice" || entry.type === "skirting") {
     applyRoomFinish(entry.type);
+  } else if (packItem(entry.type)?.role === "opening") {
+    setTool("pack-opening", entry.type);
+  } else if (packItem(entry.type)?.role === "paint") {
+    setTool("pack-paint", entry.type);
   } else setTool("place", entry.type);
 }
 
@@ -677,8 +687,20 @@ function renderProps() {
       tray: "Tray ceiling",
       bookshelf: "Bookcase",
     };
-    const name = names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
+    const name = packItem(item.type)?.name || names[item.type] || item.type[0].toUpperCase() + item.type.slice(1);
     cardTitle.textContent = name;
+    if (packItem(item.type)) {
+      const detail = document.createElement("button");
+      detail.type = "button";
+      detail.className = "ghost";
+      detail.textContent = item.detail === "low" ? "Detail: Low" : "Detail: High";
+      detail.addEventListener("click", () => {
+        pushHistory();
+        item.detail = item.detail === "low" ? "high" : "low";
+        refresh();
+      });
+      propsBody.appendChild(detail);
+    }
     if (item.type !== "rug" && item.type !== "jutrug") {
       const before = sceneObjectCount(state);
       propsBody.appendChild(fieldRange("Lived-in", item.livedIn ?? 0, 0, 5, 1, (v, commit) => {
@@ -999,6 +1021,47 @@ function findWallHit(x, z) {
   return best;
 }
 
+function placePackOpening(type, x, z) {
+  const pack = packItem(type);
+  const hit = findWallHit(x, z);
+  if (!pack || !hit) {
+    statusEl.textContent = "Click closer to a wall.";
+    return;
+  }
+  const size = openingSize(pack);
+  pushHistory();
+  const opening = {
+    id: `pack-${Math.random().toString(36).slice(2, 8)}`,
+    kind: pack.opening === "window" ? "window" : "door",
+    pack: type,
+    detail: "high",
+    wallIndex: hit.wall.index,
+    t: hit.t,
+    width: size.width,
+    height: size.height,
+    sill: size.sill,
+    style: "panel",
+    hinge: "left",
+    open: 55,
+  };
+  hit.room.openings.push(opening);
+  state.selection = { kind: "opening", id: opening.id, roomId: hit.room.id };
+  setTool("select");
+  refresh();
+}
+
+function paintPackWall(type, x, z) {
+  const hit = findWallHit(x, z);
+  if (!hit) {
+    statusEl.textContent = "Click a wall face.";
+    return;
+  }
+  pushHistory();
+  hit.room.wallPaint = hit.room.wallPaint || {};
+  hit.room.wallPaint[hit.wall.index] = type;
+  refresh();
+}
+
 function placeOpening(kind, x, z) {
   const glass = kind === "door-glass";
   if (glass) kind = "door";
@@ -1145,6 +1208,14 @@ function onPointerDown(ev) {
   }
   if ((state.tool === "door" || state.tool === "door-glass" || state.tool === "window") && ground) {
     placeOpening(state.tool, ground[0], ground[1]);
+    return;
+  }
+  if (state.tool === "pack-opening" && ground && state.placing) {
+    placePackOpening(state.placing, ground[0], ground[1]);
+    return;
+  }
+  if (state.tool === "pack-paint" && ground && state.placing) {
+    paintPackWall(state.placing, ground[0], ground[1]);
     return;
   }
   if (state.tool === "paint") {

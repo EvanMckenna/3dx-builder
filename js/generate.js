@@ -1,6 +1,7 @@
 import { MAT, BOOK_MATS } from "./materials.js";
 import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
 import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
+import { generatePackItem, packFootprint, packItem, openingSize } from "./pack.js";
 import {
   placeBoxLike,
   placeProp,
@@ -357,10 +358,29 @@ export function generateRoom(room, view = null) {
     const height = cut ? 0.3 : fullH;
     const wallMat = room.wallMats?.[wall.index] || wallMatDefault;
     const openings = cut ? [] : openingList(room, wall.index);
+    const packOpenings = openings.filter((op) => op.pack);
     const solids = wallSolids(wall, openings, height);
     const before = out.length;
     for (const s of solids) emitWallPiece(out, wall, s.x0, s.x1, s.y0, s.y1, thick, wallMat);
     for (let i = before; i < out.length; i++) tag(out[i], "wall", wall.index);
+    if (room.wallPaint?.[wall.index]) {
+      const pack = packItem(room.wallPaint[wall.index]);
+      if (pack) {
+        const tpl = pack.high;
+        const module = Math.max(0.4, tpl.w);
+        const count = Math.max(1, Math.floor((wall.len - 0.08) / module));
+        const inward = inwardNormal(wall, pts, open);
+        for (let i = 0; i < count; i++) {
+          const along = 0.04 + (i + 0.5) * ((wall.len - 0.08) / count);
+          const blocked = openings.some((op) => Math.abs(along - op.t * wall.len) < op.width / 2 + module * 0.35);
+          if (blocked) continue;
+          const wx = wall.a[0] + (wall.dx / wall.len) * along + inward[0] * (thick / 2 + 0.02);
+          const wz = wall.a[1] + (wall.dz / wall.len) * along + inward[1] * (thick / 2 + 0.02);
+          const placed = generatePackItem({ type: pack.id, x: wx, z: wz, yaw: wall.yaw, detail: "high", livedIn: 0, trimOnly: true });
+          if (placed) out.push(...placed);
+        }
+      }
+    }
     if (!open && room.skirting !== false) {
       const t0 = out.length;
       emitTrimRun(out, wall, pts, FLOOR_T, SKIRT_H, SKIRT_T, SKIRT_T / 2, room.trimMaterial || MAT.walnut);
@@ -376,7 +396,21 @@ export function generateRoom(room, view = null) {
     if (!cut) {
       const t0 = out.length;
       for (const op of openings) {
-        if (op.kind === "door") generateDoor(out, wall, op, pts);
+        if (op.pack) {
+          const along = op.t * wall.len;
+          const wx = wall.a[0] + (wall.dx / wall.len) * along;
+          const wz = wall.a[1] + (wall.dz / wall.len) * along;
+          const placed = generatePackItem({
+            type: op.pack,
+            x: wx,
+            z: wz,
+            yaw: wall.yaw,
+            detail: op.detail || "high",
+            baseY: 0,
+            livedIn: 0,
+          });
+          if (placed) out.push(...placed);
+        } else if (op.kind === "door") generateDoor(out, wall, op, pts);
         else generateWindow(out, wall, op, pts);
       }
       for (let i = t0; i < out.length; i++) tag(out[i], "opening", wall.index);
@@ -609,6 +643,8 @@ export function generateRug(item) {
 }
 
 export function generateItem(item) {
+  const packed = generatePackItem(item);
+  if (packed) return packed;
   if (HERO_TYPES.has(item.type) || item.type === "sofa") {
     const hero = generateHeroItem(item.type === "sofa" ? { ...item, type: "linensofa" } : item);
     if (hero) return hero;
@@ -621,6 +657,8 @@ export function generateItem(item) {
 }
 
 export function itemFootprint(item) {
+  const packed = packFootprint(item);
+  if (packed) return packed;
   const hero = heroFootprint(item.type === "sofa" ? { ...item, type: "linensofa" } : item);
   if (hero) return hero;
   const v4 = v4Footprint(item);
@@ -729,13 +767,12 @@ export function styledLivingRoom(cx = 0, cz = 0, extra = {}) {
     { id: `win-${Math.random().toString(36).slice(2, 7)}`, kind: "window", wallIndex: 2, t: 0.5, width: 1.6, height: 1.25, sill: 0.9 },
   );
   const items = [
-    { ...defaultItem("rug", cx, cz + 0.15), width: 3.2, depth: 2.3, baseY: extra.baseY || 0 },
-    { ...defaultItem("lsofa", cx, cz + 1.15), yaw: 180, width: 3.29, chaise: "none", livedIn: 4, seed: 11, baseY: extra.baseY || 0 },
-    { ...defaultItem("coffee", cx, cz - 0.05), livedIn: 5, seed: 21, baseY: extra.baseY || 0 },
-    { ...defaultItem("sideboard", cx - 2.35, cz - 0.55), yaw: 90, livedIn: 5, seed: 4, baseY: extra.baseY || 0 },
-    { ...defaultItem("armchair", cx + 1.7, cz + 0.55), yaw: 220, livedIn: 2, seed: 3, baseY: extra.baseY || 0 },
-    { ...defaultItem("tallcyl", cx + 2.35, cz - 1.55), plant: "plant_1", livedIn: 1, seed: 8, baseY: extra.baseY || 0 },
-    { ...defaultItem("tablelamp", cx - 2.35, cz + 0.85), baseY: extra.baseY || 0 },
+    { ...defaultItem("rug_wool_border", cx, cz + 0.15), livedIn: 0, baseY: extra.baseY || 0 },
+    { ...defaultItem("sofa_modular_oatmeal", cx, cz + 1.15), yaw: 180, livedIn: 0, seed: 11, baseY: extra.baseY || 0 },
+    { ...defaultItem("coffee_marble_plinth", cx, cz - 0.05), livedIn: 0, seed: 21, baseY: extra.baseY || 0 },
+    { ...defaultItem("sideboard_mcm_walnut", cx - 2.35, cz - 0.55), yaw: 90, livedIn: 0, seed: 4, baseY: extra.baseY || 0 },
+    { ...defaultItem("armchair_boucle_tub", cx + 1.7, cz + 0.55), yaw: 220, livedIn: 0, seed: 3, baseY: extra.baseY || 0 },
+    { ...defaultItem("planter_tall_cyl_bush", cx + 2.35, cz - 1.55), livedIn: 0, seed: 8, baseY: extra.baseY || 0 },
   ];
   return { room, items };
 }
