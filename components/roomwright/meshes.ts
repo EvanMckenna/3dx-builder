@@ -12,7 +12,19 @@ type WorldPart = {
   c?: number[];
   m?: string;
   objects?: WorldPart[];
+  _accId?: string;
 };
+
+const DECOR_SCALE: Record<string, number> = {
+  style_8: 0.68,
+  style_10: 0.68,
+  style_12: 0.67,
+  style_14: 0.7,
+  style_19: 0.64,
+  style_58: 0.66,
+};
+
+const artCache = new Map<number, THREE.CanvasTexture>();
 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
@@ -171,9 +183,9 @@ function addPlant(group: THREE.Group, part: WorldPart, owner: string): void {
   group.add(plant);
 }
 
-function addPart(group: THREE.Group, part: WorldPart, owner: string): void {
+function addPart(group: THREE.Group, part: WorldPart, owner: string, type = ""): void {
   if (part.n === "group" && part.objects) {
-    for (const child of part.objects) addPart(group, child, owner);
+    for (const child of part.objects) addPart(group, child, owner, type);
     return;
   }
   if (!part.p) return;
@@ -203,60 +215,150 @@ function addPart(group: THREE.Group, part: WorldPart, owner: string): void {
     mesh = new THREE.Mesh(sphGeo, materialOf({ ...part, n: "LightP", m: "Illum FLAT" }));
     mesh.scale.setScalar(0.1);
   } else {
-    const sx = pose.size[0] ?? 1;
-    const sy = pose.size[2] ?? 1;
-    const sz = pose.size[1] ?? 1;
+    let sx = pose.size[0] ?? 1;
+    let sy = pose.size[2] ?? 1;
+    let sz = pose.size[1] ?? 1;
+    if ((type === "style_61" || type === "style_63") && Math.min(sx, sy, sz) > 0.012 && Math.min(sx, sy, sz) < 0.02) {
+      if (sx < 0.02) sx = 0.01;
+      if (sy < 0.02) sy = 0.01;
+      if (sz < 0.02) sz = 0.01;
+    }
     const minDim = Math.min(sx, sy, sz);
     const radius = part.n === "Sofa2" ? minDim * 0.22 : part.n === "BoxSoft1" ? minDim * 0.18 : part.n === "BoxCh" ? Math.min(0.018, minDim * 0.22) : 0;
     const crown = part.n === "Sofa2" ? sy * 0.08 : 0;
     mesh = new THREE.Mesh(facedBox(sx, sy, sz, radius, crown), materialOf(part));
+    if ((type === "style_61" || type === "style_63") && Math.min(sx, sy, sz) < 0.006 && Math.max(sx, sy) > 0.15) {
+      mesh.userData.rwArt = true;
+    }
   }
   mesh.position.set(pose.center[0] ?? 0, pose.center[1] ?? 0, pose.center[2] ?? 0);
   orient(mesh, pose.r || [270, 0, 0]);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.userData = { rwOwner: owner };
+  mesh.userData = { ...mesh.userData, rwOwner: owner };
   group.add(mesh);
 }
 
 export function buildItemGroup(item: Record<string, unknown>): THREE.Group {
   const group = new THREE.Group();
   group.userData = { rwOwner: item.id };
-  const parts = (generateItem(item) || []) as WorldPart[];
-  for (const part of parts) addPart(group, part, String(item.id));
-  if (String(item.type) === "style_61") addPainting(group, String(item.id));
+  const type = String(item.type ?? "");
+  const parts = scaleDecorParts((generateItem(item) || []) as WorldPart[], type, item);
+  for (const part of parts) addPart(group, part, String(item.id), type);
+  if (type === "style_61" || type === "style_63") dressFrame(group, String(item.id ?? type));
   return group;
 }
 
-function addPainting(group: THREE.Group, owner: string): void {
+function scaleDecorParts(parts: WorldPart[], type: string, item: Record<string, unknown>): WorldPart[] {
+  const own = DECOR_SCALE[type];
+  const origin = { x: Number(item.x) || 0, y: Number(item.baseY) || 0, z: Number(item.z) || 0 };
+  const centers = new Map<string, { x: number; y: number; z: number; n: number }>();
+  for (const part of parts) {
+    if (!part._accId || !DECOR_SCALE[part._accId] || !part.p) continue;
+    const hit = centers.get(part._accId) ?? { x: 0, y: 0, z: 0, n: 0 };
+    hit.x += part.p[0] ?? 0;
+    hit.y += part.p[1] ?? 0;
+    hit.z += part.p[2] ?? 0;
+    hit.n += 1;
+    centers.set(part._accId, hit);
+  }
+  return parts.map((part) => {
+    const scale = own ?? (part._accId ? DECOR_SCALE[part._accId] : undefined);
+    if (!scale || !part.p || !part.s) return part;
+    const center = part._accId ? centers.get(part._accId) : null;
+    const cx = center ? center.x / center.n : origin.x;
+    const cy = center ? center.y / center.n : origin.y;
+    const cz = center ? center.z / center.n : origin.z;
+    return {
+      ...part,
+      p: [cx + ((part.p[0] ?? 0) - cx) * scale, cy + ((part.p[1] ?? 0) - cy) * scale, cz + ((part.p[2] ?? 0) - cz) * scale],
+      s: part.s.map((value) => value * scale),
+    };
+  });
+}
+
+function artTexture(seed: string): THREE.CanvasTexture {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619) >>> 0;
+  const variant = hash % 5;
+  const cached = artCache.get(variant);
+  if (cached) return cached;
   const canvas = document.createElement("canvas");
   canvas.width = 128;
   canvas.height = 160;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#efe4d4";
+    ctx.fillStyle = "#f3eadf";
     ctx.fillRect(0, 0, 128, 160);
-    ctx.fillStyle = "#c46a4a";
-    ctx.beginPath();
-    ctx.ellipse(64, 78, 36, 48, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#6d8b58";
-    ctx.fillRect(18, 108, 92, 28);
-    ctx.fillStyle = "#f0e2d4";
-    ctx.beginPath();
-    ctx.arc(86, 42, 14, 0, Math.PI * 2);
-    ctx.fill();
+    if (variant === 0) {
+      ctx.fillStyle = "#c46a4a";
+      ctx.beginPath();
+      ctx.ellipse(58, 78, 34, 46, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#efe4d4";
+      ctx.beginPath();
+      ctx.arc(86, 46, 16, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (variant === 1) {
+      ctx.strokeStyle = "#6d4c3d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(24, 118);
+      ctx.quadraticCurveTo(64, 28, 104, 112);
+      ctx.stroke();
+      ctx.fillStyle = "#8aa084";
+      ctx.fillRect(28, 108, 72, 18);
+    } else if (variant === 2) {
+      ctx.fillStyle = "#d7c2aa";
+      ctx.fillRect(0, 96, 128, 64);
+      ctx.fillStyle = "#c46a4a";
+      ctx.beginPath();
+      ctx.moveTo(0, 104);
+      ctx.lineTo(46, 62);
+      ctx.lineTo(78, 98);
+      ctx.lineTo(128, 54);
+      ctx.lineTo(128, 160);
+      ctx.lineTo(0, 160);
+      ctx.fill();
+      ctx.fillStyle = "#8aa084";
+      ctx.fillRect(0, 124, 128, 36);
+    } else if (variant === 3) {
+      ctx.fillStyle = "#8aa084";
+      ctx.beginPath();
+      ctx.ellipse(64, 86, 40, 28, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c46a4a";
+      ctx.beginPath();
+      ctx.arc(48, 58, 18, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = "#8a5a44";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(22, 36 + i * 18);
+        ctx.lineTo(106, 28 + i * 20);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#d7b48a";
+      ctx.fillRect(36, 96, 56, 28);
+    }
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const art = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.42, 0.54),
-    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7 }),
-  );
-  art.position.set(0, 0.42, -0.03);
-  art.rotation.y = Math.PI;
-  art.userData = { rwOwner: owner };
-  group.add(art);
+  artCache.set(variant, texture);
+  return texture;
+}
+
+function dressFrame(group: THREE.Group, seed: string): void {
+  const texture = artTexture(seed);
+  group.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.userData.rwArt) {
+      mesh.material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72 });
+    }
+  });
 }
 
 function solid(color: string, roughness = 0.72, metalness = 0.02): THREE.MeshStandardMaterial {
@@ -415,15 +517,18 @@ function addRailing(
     const style = platform.railings?.[edge] ?? platform.railing;
     if (!style) continue;
     if (style === "glass") {
-      const glass = new THREE.MeshStandardMaterial({ color: "#e7f3f4", roughness: 0.06, metalness: 0.02, transparent: true, opacity: 0.42, depthWrite: false });
-      addBox(group, platform.id, x, y, z, Math.max(w - 0.04, 0.02), 0.86, Math.max(d - 0.04, 0.02), glass);
-      addBox(group, platform.id, x, rise + 0.92, z, w + 0.02, 0.028, d + 0.02, solid("#8d8176", 0.28, 0.62));
-      const posts = Math.max(2, Math.round(Math.max(w, d) / 0.7));
+      const glass = new THREE.MeshStandardMaterial({ color: "#f7fcfd", roughness: 0.03, metalness: 0.04, transparent: true, opacity: 0.16, depthWrite: false });
+      addBox(group, platform.id, x, y, z, Math.max(w - 0.03, 0.012), 0.86, Math.max(d - 0.03, 0.012), glass);
+      const lip = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.08, metalness: 0.02, transparent: true, opacity: 0.55, depthWrite: false });
+      addBox(group, platform.id, x, rise + 0.88, z, w, 0.012, d, lip);
+      const metal = solid("#d5cec6", 0.42, 0.22);
+      addBox(group, platform.id, x, rise + 0.92, z, w + 0.01, 0.016, d + 0.01, metal);
+      const posts = Math.max(2, Math.round(Math.max(w, d) / 0.85));
       for (let i = 0; i <= posts; i++) {
         const t = i / posts - 0.5;
         const px = w > d ? x + t * w : x;
         const pz = d >= w ? z + t * d : z;
-        addBox(group, platform.id, px, rise + 0.46, pz, 0.028, 0.9, 0.028, solid("#8d8176", 0.28, 0.62));
+        addBox(group, platform.id, px, rise + 0.46, pz, 0.014, 0.9, 0.014, metal);
       }
     } else if (style === "metal") {
       addBox(group, platform.id, x, rise + 0.9, z, w, 0.03, d, solid("#b7a48c", 0.35, 0.45));

@@ -101,7 +101,7 @@ function dressWalls(scene: THREE.Scene): void {
     mesh.userData.rwFullH = full;
     if (params?.width) {
       mesh.userData.rwLen = params.width;
-      mesh.scale.x = (params.width + 0.16) / params.width;
+      mesh.scale.x = (params.width + 0.168) / params.width;
     }
     if (cut) {
       mesh.scale.y = CUT / full;
@@ -135,7 +135,7 @@ function rebuildDressing(scene: THREE.Scene, cut: boolean): void {
     const dz = wall.z2 - wall.z1;
     const span = Math.hypot(dx, dz);
     if (span < 0.08) continue;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(span + 0.18, 0.028, 0.172), capMat);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(span + 0.176, 0.024, 0.168), capMat);
     cap.position.set((wall.x1 + wall.x2) / 2, height + 0.016, (wall.z1 + wall.z2) / 2);
     cap.rotation.y = -Math.atan2(dz, dx);
     cap.castShadow = true;
@@ -148,16 +148,10 @@ function rebuildDressing(scene: THREE.Scene, cut: boolean): void {
   }
   addSmoothCurves(group, height, postMat);
   for (const point of joints.values()) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.168, height, 0.168), postMat);
-    post.position.set(point.x, height / 2, point.z);
-    const cornerCap = new THREE.Mesh(new THREE.BoxGeometry(0.176, 0.028, 0.176), capMat);
-    cornerCap.position.set(point.x, height + 0.016, point.z);
+    const cornerCap = new THREE.Mesh(new THREE.BoxGeometry(0.176, 0.024, 0.176), capMat);
+    cornerCap.position.set(point.x, height + 0.014, point.z);
     cornerCap.userData.rwOwner = "dressing";
     group.add(cornerCap);
-    post.castShadow = true;
-    post.receiveShadow = true;
-    post.userData.rwOwner = "dressing";
-    group.add(post);
   }
   scene.add(group);
 }
