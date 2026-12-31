@@ -10,8 +10,9 @@ import type { FloorLayout, RoomLayout } from './types';
 export const INITIAL_GROUND_FLOOR: FloorLayout = {
   id: 'ground',
   name: 'Ground Floor',
-  floorColor: '#c9a57d',
+  floorColor: '#e6d3c0',
   floorPattern: 'wood',
+  wallColors: { north: '#f0e2d4', south: '#f0e2d4', east: '#f0e2d4', west: '#f0e2d4' },
   items: [],
 };
 

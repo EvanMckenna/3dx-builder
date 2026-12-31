@@ -22,13 +22,29 @@ export type RwPlatform = {
   height: number;
   level: number;
   led?: boolean;
+  steps?: boolean;
+  mezzanine?: boolean;
+  railing?: "glass" | "metal" | "timber" | "halfwall";
+  railings?: Partial<Record<"north" | "south" | "east" | "west", "glass" | "metal" | "timber" | "halfwall">>;
   curve?: { ax: number; az: number; bx: number; bz: number; bulge: number; segments: number };
+};
+
+export type RwFeature = {
+  id: string;
+  kind: "cove" | "spice" | "shelf" | "utensils" | "coffee";
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  level: number;
 };
 
 export type RwState = {
   items: RwItem[];
   platforms: RwPlatform[];
+  features: RwFeature[];
   selectedId: string | null;
+  selectedWallId: string | null;
   foundation: number;
 };
 
@@ -48,7 +64,9 @@ function load(): RwState {
     return {
       items: Array.isArray(parsed.items) ? parsed.items : [],
       platforms: Array.isArray(parsed.platforms) ? parsed.platforms : [],
+      features: Array.isArray(parsed.features) ? parsed.features : [],
       selectedId: null,
+      selectedWallId: null,
       foundation: Number(parsed.foundation) || 0,
     };
   } catch {
@@ -57,12 +75,12 @@ function load(): RwState {
 }
 
 function empty(): RwState {
-  return { items: [], platforms: [], selectedId: null, foundation: 0 };
+  return { items: [], platforms: [], features: [], selectedId: null, selectedWallId: null, foundation: 0 };
 }
 
 function persist(): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(KEY, JSON.stringify({ items: state.items, platforms: state.platforms, foundation: state.foundation }));
+  localStorage.setItem(KEY, JSON.stringify({ items: state.items, platforms: state.platforms, features: state.features, foundation: state.foundation }));
 }
 
 function emit(): void {
@@ -107,7 +125,20 @@ export function removeRwItem(id: string): void {
 }
 
 export function addRwPlatform(platform: RwPlatform): void {
-  state = { ...state, platforms: [...state.platforms, platform] };
+  state = { ...state, platforms: [...state.platforms, platform], selectedId: platform.id };
+  emit();
+}
+
+export function updateRwPlatform(id: string, patch: Partial<RwPlatform>): void {
+  state = {
+    ...state,
+    platforms: state.platforms.map((platform) => (platform.id === id ? { ...platform, ...patch } : platform)),
+  };
+  emit();
+}
+
+export function addRwFeature(feature: RwFeature): void {
+  state = { ...state, features: [...state.features, feature] };
   emit();
 }
 

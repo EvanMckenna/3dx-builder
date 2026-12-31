@@ -900,10 +900,13 @@ export function RoomOrganizer(): JSX.Element {
       <RoomwrightChrome
         canvasRef={canvasRef}
         sceneRef={sceneRef}
+        cameraRef={cameraRef}
+        controlsRef={controlsRef}
         worldPositionFromClient={worldPositionFromClient}
         armStamp={draft.armStamp}
         cancelStamp={draft.cancelStamp}
         invalidate={invalidate}
+        requestShadowUpdate={requestShadowUpdate}
       />
     </div>
     </SelectionProvider>
