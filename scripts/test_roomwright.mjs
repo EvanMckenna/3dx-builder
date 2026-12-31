@@ -1,8 +1,9 @@
 import { exportRoomwrightWorld } from "../components/roomwright/export-world.ts";
 import { buildCatalogue, catalogueCoverage } from "../js/catalogue.js";
+import { checkExportedWorld } from "../js/collision.js";
 import { generateItem, defaultItem, itemFootprint } from "../js/generate.js";
 import { modularSpec, catalogueExtendReport } from "../js/modular.js";
-import { checkLivedIn, partsToLocal } from "../js/placement.js";
+import { checkLivedIn, partsToLocal, supportSurfaces } from "../js/placement.js";
 import { serializeWorld } from "../js/world.js";
 
 
@@ -68,8 +69,37 @@ const host = partsToLocal(desk, generateItem({ ...desk, livedIn: 0 }) || []);
 const audit = checkLivedIn(desk, host, 5);
 assert(audit.issues.length === 0, `lived-in ${audit.issues[0] || ""}`);
 
+const coffee = { ...defaultItem("coffee_marble_plinth", 0, 0), livedIn: 2, seed: 8, detail: "high" };
+const coffeeHost = partsToLocal(coffee, generateItem({ ...coffee, livedIn: 0 }) || []);
+const coffeePlan = checkLivedIn(coffee, coffeeHost, 2);
+assert(coffeePlan.issues.length === 0, `coffee tray ${coffeePlan.issues[0] || ""}`);
+assert(coffeePlan.ids.some((id) => id === "style_1" || id === "style_3"), "coffee tray missing");
+assert(coffeePlan.count >= 3, `coffee tray contents ${coffeePlan.count}`);
+
+const exported = checkExportedWorld(exportRoomwrightWorld(layout, [
+  { ...defaultItem("coffee_marble_plinth", 0, 0), livedIn: 2, seed: 8, level: 0, detail: "high" },
+  { ...defaultItem("sofa_modular_oatmeal", 0, -1.2), livedIn: 0, seed: 3, level: 0, detail: "high" },
+], [], 0));
+assert(exported.issues.length === 0, `export collision ${exported.issues[0] || ""}`);
+
+let hosts = 0;
+let placements = 0;
+let auditFailures = 0;
+for (const entry of entries) {
+  const item = { ...defaultItem(entry.type, 0, 0), livedIn: 0, seed: 8, detail: "high" };
+  const local = partsToLocal(item, generateItem(item) || []);
+  if (!supportSurfaces(local).length) continue;
+  hosts++;
+  const result = checkLivedIn({ ...item, livedIn: 3, seed: 8 }, local, 3);
+  placements += result.count;
+  if (result.issues.length) {
+    auditFailures += result.issues.length;
+    assert(false, `${entry.type} ${result.issues[0]}`);
+  }
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log(JSON.stringify({ catalogue: coverage.catalogue, extendable: extendable.length, groups: world.objects.length, ok: true }));
+console.log(JSON.stringify({ catalogue: coverage.catalogue, extendable: extendable.length, groups: world.objects.length, hosts, placements, auditFailures, exportGroups: exported.groups, ok: true }));

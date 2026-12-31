@@ -1,10 +1,12 @@
 import { PACK_ITEMS } from "./pack_data.js";
+import { obbOverlap, partObb, partsCollide } from "./collision.js";
 import { localToWorld, worldToLocal } from "./transform.js";
 
 const PACK = new Map(PACK_ITEMS.map((item) => [item.id, item]));
 const SINK = 0.0015;
 const MARGIN = 0.018;
 const MIN_AREA = 0.035;
+const DECOR_SCALE = { style_8: 0.68, style_10: 0.68, style_12: 0.67, style_14: 0.7, style_19: 0.64, style_58: 0.66 };
 
 export const PALETTE = {
   terracotta: [0.72, 0.4, 0.28],
@@ -286,17 +288,24 @@ export function placementFits(hostParts, surface, foot, x, z, placed) {
   if (!insideSurface(surface, foot, x, z)) return false;
   if (foot.h > clearanceOver(hostParts, surface, foot, x, z) - 0.012) return false;
   const y = restHeight(hostParts, surface, foot, x, z) - foot.y0 - SINK;
-  const boxes = accessoryBoxes(foot.parts, x, y, z);
-  for (const box of boxes) {
-    for (const part of hostParts) {
-      const host = localBox(part);
-      if (!host) continue;
+  const moved = foot.parts.map((part) => ({
+    ...part,
+    p: [(part.p?.[0] || 0) + x, (part.p?.[1] || 0) + y, (part.p?.[2] || 0) + z],
+  }));
+  for (const part of moved) {
+    const box = partObb(part);
+    if (!box) continue;
+    for (const hostPart of hostParts) {
+      const host = localBox(hostPart);
+      const hostBox = partObb(hostPart);
+      if (!host || !hostBox) continue;
       const support = (Math.abs(host.y1 - surface.y) < 0.006 || thinCover(host, surface)) && overlapsXZ(host, surface, -0.002);
       if (support && box.y0 >= host.y1 - 0.006) continue;
-      if (boxesOverlap(box, host, 0.001)) return false;
+      if (obbOverlap(box, hostBox, 0.002)) return false;
     }
     for (const other of placed) {
-      if (boxesOverlap(box, other, 0.003)) return false;
+      const otherBox = partObb(other);
+      if (otherBox && obbOverlap(box, otherBox, 0.002)) return false;
     }
   }
   return true;
@@ -379,13 +388,10 @@ function recipeForHost(kind, level, rand) {
     add("book", ["style_8", "style_10"], "front", 3);
     add(rand() < 0.5 ? "mug" : "plant", rand() < 0.5 ? ["style_45", "recipe_mug"] : ["style_30"], "right", 5);
   } else if (kind === "coffee") {
-    if (rand() < 0.5) {
-      add("tray", ["style_1", "style_3"], "center", 1);
-      add("object", ["style_33", "style_75", "style_45"], "center", 3);
-    } else {
-      add("book", ["style_8", "style_10", "style_12"], "left", 1);
-      add("object", ["style_19", "style_33", "style_58"], "right", 3);
-    }
+    add("tray", ["style_1", "style_3"], "center", 1);
+    add("book", ["style_8", "style_10", "style_12"], "left", 1);
+    add("vase", ["style_19", "style_75"], "right", 2);
+    add("object", ["style_33", "style_45"], "center", 3);
   } else if (kind === "dining") {
     add("centrepiece", ["style_35", "style_28", "fruit_bowl_dish"], "center", 1);
     add("mug", ["style_45", "style_47"], "front", 4);
@@ -444,7 +450,64 @@ function partsForAccessory(id, detail) {
   if (RECIPE_PROPS[id]) return RECIPE_PROPS[id].map((part) => ({ ...part }));
   const pick = PACK.get(id);
   if (!pick) return null;
-  return (detail === "low" ? pick.low.parts : pick.high.parts).map((part) => ({ ...part }));
+  const parts = (detail === "low" ? pick.low.parts : pick.high.parts).map((part) => ({ ...part }));
+  const scale = DECOR_SCALE[id];
+  if (!scale) return parts;
+  const foot = footprintOf(parts);
+  if (!foot) return parts;
+  const cx = (foot.x0 + foot.x1) / 2;
+  const cz = (foot.z0 + foot.z1) / 2;
+  return parts.map((part) => ({
+    ...part,
+    p: [cx + ((part.p?.[0] || 0) - cx) * scale, foot.y0 + ((part.p?.[1] || 0) - foot.y0) * scale, cz + ((part.p?.[2] || 0) - cz) * scale],
+    s: (part.s || []).map((value) => value * scale),
+  }));
+}
+
+function nestsInTray(category) {
+  return ["book", "vase", "mug", "object", "centrepiece", "pen", "soap"].includes(category);
+}
+
+function nestedTraySurface(parts, x, y, z, id) {
+  const placed = parts.map((part) => ({
+    ...part,
+    p: [(part.p?.[0] || 0) + x, (part.p?.[1] || 0) + y, (part.p?.[2] || 0) + z],
+  }));
+  const boxes = placed.map((part) => localBox(part)).filter(Boolean);
+  if (!boxes.length) return null;
+  const foot = footprintOf(placed);
+  if (!foot) return null;
+  const baseTop = Math.max(...boxes.filter((box) => box.y1 <= foot.y0 + 0.028 && areaOf(box) > 0.008).map((box) => box.y1), foot.y0 + 0.012);
+  const rim = boxes.filter((box) => box.y1 > baseTop + 0.01);
+  let x0 = foot.x0 + 0.02;
+  let x1 = foot.x1 - 0.02;
+  let z0 = foot.z0 + 0.02;
+  let z1 = foot.z1 - 0.02;
+  const cx = (foot.x0 + foot.x1) / 2;
+  const cz = (foot.z0 + foot.z1) / 2;
+  for (const box of rim) {
+    const wide = box.x1 - box.x0 >= box.z1 - box.z0;
+    if (wide && box.z1 <= foot.z0 + 0.05) z0 = Math.max(z0, box.z1);
+    else if (wide && box.z0 >= foot.z1 - 0.05) z1 = Math.min(z1, box.z0);
+    else if (!wide && box.x1 <= foot.x0 + 0.05) x0 = Math.max(x0, box.x1);
+    else if (!wide && box.x0 >= foot.x1 - 0.05) x1 = Math.min(x1, box.x0);
+  }
+  if (x1 - x0 < 0.08 || z1 - z0 < 0.08) return null;
+  const round = id === "style_3" || id === "fruit_bowl_dish" || id === "style_35";
+  return {
+    id,
+    tray: true,
+    x0,
+    x1,
+    z0,
+    z1,
+    y: baseTop,
+    clearance: 2.4,
+    round,
+    cx,
+    cz,
+    radius: Math.min(x1 - x0, z1 - z0) / 2,
+  };
 }
 
 function countFor(level, kind) {
@@ -513,8 +576,10 @@ export function planLivedIn(item, hostParts, level) {
   const slots = recipeForHost(kind === "table" && /sideboard|console|media/.test(item.type) ? "sideboard" : kind, level, rand);
   const placedBoxes = [];
   const chosen = [];
+  const traySurfaces = [];
   const usedCat = new Map();
-  for (const slot of slots) {
+  const orderedSlots = [...slots].sort((a, b) => Number(b.category === "tray") - Number(a.category === "tray"));
+  for (const slot of orderedSlots) {
     const count = usedCat.get(slot.category) || 0;
     const cap = slot.category === "book" && kind === "shelf" ? 3 : 1;
     if (count >= cap) continue;
@@ -533,9 +598,12 @@ export function planLivedIn(item, hostParts, level) {
       usedCat.set(slot.category, count + 1);
       continue;
     }
-    if (!surfaces.length) continue;
-    const ordered = [...surfaces].sort((a, b) => b.y - a.y || (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0));
-    if (kind === "shelf") ordered.sort((a, b) => a.y - b.y);
+    const nest = traySurfaces.length > 0 && nestsInTray(slot.category);
+    if (!surfaces.length && !nest) continue;
+    const ordered = nest
+      ? traySurfaces
+      : [...surfaces].sort((a, b) => b.y - a.y || (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0));
+    if (!nest && kind === "shelf") ordered.sort((a, b) => a.y - b.y);
     let accepted = null;
     let surface = null;
     for (const candidateSurface of ordered) {
@@ -558,8 +626,8 @@ export function planLivedIn(item, hostParts, level) {
       candidates.sort((a, b) => (a.bias || 0) - (b.bias || 0));
       for (const spot of candidates) {
         if (!placementFits(hostParts, surface, foot, spot.x, spot.z, placedBoxes)) continue;
-        const y = restHeight(hostParts, surface, foot, spot.x, spot.z);
-        accepted = { id: slot.id, parts, foot, x: spot.x, z: spot.z, y: y - foot.y0 - SINK, surface: surface.id, surfaceY: y, stack: false, category: slot.category };
+        const y = surface.tray ? surface.y : restHeight(hostParts, surface, foot, spot.x, spot.z);
+        accepted = { id: slot.id, parts, foot, x: spot.x, z: spot.z, y: y - foot.y0 - SINK, surface: surface.id, surfaceY: y, stack: false, category: slot.category, tray: !!surface.tray, trayBox: surface.tray ? { x0: surface.x0, x1: surface.x1, z0: surface.z0, z1: surface.z1, y: surface.y } : null };
         break;
       }
       if (accepted) break;
@@ -567,7 +635,14 @@ export function planLivedIn(item, hostParts, level) {
     if (!accepted) continue;
     chosen.push(accepted);
     usedCat.set(slot.category, count + 1);
-    placedBoxes.push(...accessoryBoxes(accepted.parts, accepted.x, accepted.y, accepted.z));
+    placedBoxes.push(...accepted.parts.map((part) => ({
+      ...part,
+      p: [(part.p?.[0] || 0) + accepted.x, (part.p?.[1] || 0) + accepted.y, (part.p?.[2] || 0) + accepted.z],
+    })));
+    if (slot.category === "tray" || slot.id === "fruit_bowl_dish" || slot.id === "style_35") {
+      const nested = nestedTraySurface(accepted.parts, accepted.x, accepted.y, accepted.z, slot.id);
+      if (nested) traySurfaces.push(nested);
+    }
   }
   return { template: "recipe", ids: chosen.map((entry) => entry.id), placed: chosen };
 }
@@ -635,10 +710,20 @@ export function checkLivedIn(item, hostParts, level) {
     const stack = surfaces.length && acc.surface >= 1000;
     const surface = stack || acc.floor
       ? null
-      : surfaces.find((entry) => entry.id === acc.surface);
+      : acc.tray
+        ? acc.trayBox
+        : surfaces.find((entry) => entry.id === acc.surface);
     const supportY = acc.surfaceY ?? surface?.y;
     if (!stack && !acc.floor) {
       if (!surface || !insideSurface(surface, acc.foot, acc.x, acc.z)) issues.push(`${acc.id} off surface`);
+    }
+    if (acc.tray) {
+      const box = acc.trayBox;
+      const x0 = acc.x + acc.foot.x0;
+      const x1 = acc.x + acc.foot.x1;
+      const z0 = acc.z + acc.foot.z0;
+      const z1 = acc.z + acc.foot.z1;
+      if (!box || x0 < box.x0 || x1 > box.x1 || z0 < box.z0 || z1 > box.z1) issues.push(`${acc.id} outside tray`);
     }
     const bottom = acc.y + acc.foot.y0;
     if (supportY == null || Math.abs(bottom - (supportY - SINK)) > 0.002) issues.push(`${acc.id} not resting`);
@@ -654,14 +739,29 @@ export function checkLivedIn(item, hostParts, level) {
     }
     if (surface && !placementFits(hostParts, surface, acc.foot, acc.x, acc.z, boxes)) issues.push(`${acc.id} intersects host`);
     if (acc.floor && Math.abs((acc.y + acc.foot.y0) - 0) > 0.01) issues.push(`${acc.id} chair not on floor`);
-    for (const box of accBoxes) {
+    const moved = acc.parts.map((part) => ({
+      ...part,
+      p: [(part.p?.[0] || 0) + acc.x, (part.p?.[1] || 0) + acc.y, (part.p?.[2] || 0) + acc.z],
+    }));
+    for (const part of moved) {
+      const box = partObb(part);
       for (const other of boxes) {
-        if (boxesOverlap(box, other, 0.003)) issues.push(`${acc.id} intersects accessory`);
+        if (box && obbOverlap(box, partObb(other), 0.002)) issues.push(`${acc.id} intersects accessory`);
       }
     }
-    boxes.push(...accBoxes);
+    boxes.push(...moved);
   }
   return { count: plan.placed.length, issues: [...new Set(issues)], surfaces: surfaces.length, template: plan.template, ids: plan.ids };
+}
+
+export function resolvePlacement(hosts, others, type, x, z, detail = "high") {
+  const snapped = snapOntoHost(hosts, type, x, z, detail);
+  if (snapped?.ok) return snapped;
+  const probe = others.probeParts || [];
+  for (const other of others.parts || []) {
+    if (partsCollide(probe, other, 0.002)) return { ok: false, x, z, y: 0 };
+  }
+  return { ok: true, x, z, y: 0 };
 }
 
 export function snapOntoHost(hosts, type, x, z, detail = "high") {
@@ -677,10 +777,26 @@ export function snapOntoHost(hosts, type, x, z, detail = "high") {
     const local = worldToLocal([host.x, 0, host.z], host.yaw || 0, x, 0, z);
     const lx = local[0];
     const lz = local[1];
-    for (const surface of supportSurfaces(hostParts)) {
-      if (!placementFits(hostParts, surface, foot, lx, lz, [])) continue;
-      const y = (host.baseY || 0) + surface.y - foot.y0 - SINK;
-      if (!best || y > best.y) best = { host, x, z, y, ok: true };
+    const surfaces = supportSurfaces(hostParts);
+    const spots = [{ lx, lz }];
+    for (let ix = -3; ix <= 3; ix++) {
+      for (let iz = -3; iz <= 3; iz++) {
+        if (!ix && !iz) continue;
+        spots.push({ lx: lx + ix * 0.04, lz: lz + iz * 0.04 });
+      }
+    }
+    spots.sort((a, b) => Math.hypot(a.lx - lx, a.lz - lz) - Math.hypot(b.lx - lx, b.lz - lz));
+    for (const surface of surfaces) {
+      for (const spot of spots) {
+        if (!placementFits(hostParts, surface, foot, spot.lx, spot.lz, host.blockers || [])) continue;
+        const world = localToWorld([host.x, 0, host.z], host.yaw || 0, spot.lx, -spot.lz, 0);
+        const y = (host.baseY || 0) + surface.y - foot.y0 - SINK;
+        const dist = Math.hypot(spot.lx - lx, spot.lz - lz);
+        if (!best || dist < best.dist - 1e-6 || (Math.abs(dist - best.dist) < 1e-6 && y > best.y)) {
+          best = { host, x: world[0], z: world[2], y, ok: true, dist };
+        }
+        break;
+      }
     }
   }
   return best || { ok: false, x, z, y: 0 };

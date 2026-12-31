@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useEditorViewActions, useRoomEditor, useViewSettings } from "@/components/room-organizer/contexts";
 import { buildCatalogue, ROOM_TABS, FUNCTION_TABS } from "@/js/catalogue.js";
-import { defaultItem, itemFootprint } from "@/js/generate.js";
+import { defaultItem, generateItem, itemFootprint } from "@/js/generate.js";
 import { modularSpec } from "@/js/modular.js";
-import { nextStylingSeed } from "@/js/placement.js";
+import { nextStylingSeed, partsToLocal, resolvePlacement } from "@/js/placement.js";
 import { downloadRoomwrightWorld, exportRoomwrightWorld, importRoomwrightWorld } from "./export-world";
 import { buildFeatureGroup, buildItemGroup, buildPlatformGroup, disposeGroup } from "./meshes";
 import { polishScene, setPolishContext } from "./polish";
-import { clipWallOutsideRect, curveClearOfWalls, curveWalls, distanceToSegment, roomAt, roomEdges, surfaceHeight, type Rect } from "./rooms";
+import { clipWallOutsideRect, curveClearOfWalls, curveWalls, distanceToSegment, roomAt, roomEdges, type Rect } from "./rooms";
 import {
   addRwFeature,
   addRwItem,
@@ -74,19 +74,20 @@ function footprint(item: RwItem) {
   return itemFootprint(item) as { w: number; d: number };
 }
 
-function overlaps(a: RwItem, b: RwItem): boolean {
-  if (a.type.includes("rug") || b.type.includes("rug")) return false;
-  const fa = footprint(a);
-  const fb = footprint(b);
-  const yawA = ((a.yaw || 0) * Math.PI) / 180;
-  const yawB = ((b.yaw || 0) * Math.PI) / 180;
-  const ext = (f: { w: number; d: number }, yaw: number) => ({
-    x: (Math.abs(Math.cos(yaw)) * f.w + Math.abs(Math.sin(yaw)) * f.d) / 2,
-    z: (Math.abs(Math.sin(yaw)) * f.w + Math.abs(Math.cos(yaw)) * f.d) / 2,
-  });
-  const ea = ext(fa, yawA);
-  const eb = ext(fb, yawB);
-  return Math.abs(a.x - b.x) < ea.x + eb.x - 0.02 && Math.abs(a.z - b.z) < ea.z + eb.z - 0.02;
+function placeSpot(type: string, x: number, z: number, items: RwItem[], level: number) {
+  const hosts = items
+    .filter((item) => item.level === level && /table|counter|island|desk|shelf|nightstand|sideboard|coffee|marble/.test(item.type))
+    .map((item) => ({
+      ...item,
+      localParts: partsToLocal(item, (generateItem({ ...item, livedIn: item.livedIn ?? 0 }) || []) as never[]),
+    }));
+  const probe = { ...(defaultItem(type, x, z) as RwItem), level, livedIn: 0, detail: "high" as const };
+  const probeParts = (generateItem(probe) || []) as { p?: number[]; s?: number[] }[];
+  const others = items
+    .filter((item) => item.level === level && !item.type.includes("rug"))
+    .map((item) => (generateItem(item) || []) as { p?: number[]; s?: number[] }[]);
+  const resolved = resolvePlacement(hosts, { probeParts, parts: type.includes("rug") ? [] : others }, type, x, z) as { ok: boolean; x: number; z: number; y: number };
+  return { ...probe, x: resolved.x, z: resolved.z, ...(resolved.y ? { baseY: resolved.y } : {}), ok: resolved.ok };
 }
 
 function rotateInPlace(item: RwItem, delta: number): RwItem {
@@ -321,11 +322,21 @@ export function RoomwrightChrome(props: RoomwrightChromeProps): JSX.Element {
         }
       }
       if (held) {
-        const x = snap(hit.x);
-        const z = snap(hit.z);
-        const probe = { ...(defaultItem(held, x, z) as RwItem), level: activeFloorIndex };
-        const ok = !rw.items.some((item) => item.level === activeFloorIndex && overlaps(probe, item));
-        setGhost({ x, z, ok });
+        const spot = placeSpot(held, snap(hit.x), snap(hit.z), rw.items, activeFloorIndex);
+        setGhost({ x: spot.x, z: spot.z, ok: spot.ok });
+        const fp = footprint(spot);
+        const camera = props.cameraRef.current;
+        const rect = canvas.getBoundingClientRect();
+        if (camera) {
+          const yaw = ((spot.yaw || 0) * Math.PI) / 180;
+          const corners = [[-fp.w / 2, -fp.d / 2], [fp.w / 2, -fp.d / 2], [fp.w / 2, fp.d / 2], [-fp.w / 2, fp.d / 2]] as const;
+          setOutline(corners.map(([lx, lz]) => {
+            const wx = spot.x + lx * Math.cos(yaw) + lz * Math.sin(yaw);
+            const wz = spot.z - lx * Math.sin(yaw) + lz * Math.cos(yaw);
+            const point = camera.position.clone().set(wx, (spot.baseY || 0) + 0.04, wz).project(camera);
+            return { x: rect.left + (point.x * 0.5 + 0.5) * rect.width, y: rect.top + (-point.y * 0.5 + 0.5) * rect.height };
+          }));
+        }
       }
     };
 
@@ -420,12 +431,10 @@ export function RoomwrightChrome(props: RoomwrightChromeProps): JSX.Element {
         return;
       }
       if (held) {
-        const placed = { ...(defaultItem(held, x, z) as RwItem), level: activeFloorIndex, livedIn: 0, detail: "high" as const };
-        const host = rw.items.find((item) => item.level === activeFloorIndex && /table|counter|island|desk|shelf|nightstand|sideboard/.test(item.type) && Math.abs(item.x - x) < 0.85 && Math.abs(item.z - z) < 0.85);
-        if (host) placed.baseY = surfaceHeight(host.type);
-        const blocked = !host && rw.items.some((item) => item.level === activeFloorIndex && overlaps(placed, item));
-        if (!blocked) addRwItem(placed);
+        const spot = placeSpot(held, x, z, rw.items, activeFloorIndex);
+        if (spot.ok) addRwItem(spot);
         setGhost(null);
+        setOutline(null);
         return;
       }
       if (tool === "select") {
@@ -471,11 +480,10 @@ export function RoomwrightChrome(props: RoomwrightChromeProps): JSX.Element {
       if (!hit || !held) return;
       const x = snap(hit.x);
       const z = snap(hit.z);
-      const placed = { ...(defaultItem(held, x, z) as RwItem), level: activeFloorIndex, livedIn: 0, detail: "high" as const };
-      const host = rw.items.find((item) => item.level === activeFloorIndex && /table|counter|island|desk|shelf|nightstand|sideboard/.test(item.type) && Math.abs(item.x - x) < 0.85 && Math.abs(item.z - z) < 0.85);
-      if (host) placed.baseY = surfaceHeight(host.type);
-      addRwItem(placed);
+      const spot = placeSpot(held, x, z, rw.items, activeFloorIndex);
+      if (spot.ok) addRwItem(spot);
       setHeld(null);
+      setOutline(null);
     };
     canvas.addEventListener("pointerdown", onDown, true);
     canvas.addEventListener("pointermove", onMove);
@@ -587,7 +595,7 @@ export function RoomwrightChrome(props: RoomwrightChromeProps): JSX.Element {
         </div>
       )}
       {outline && outline.length === 4 && (
-        <svg className="rw-outline" aria-hidden="true">
+        <svg className={`rw-outline ${ghost && !ghost.ok ? "bad" : ""}`} aria-hidden="true">
           <polygon points={outline.map((point) => `${point.x},${point.y}`).join(" ")} />
           {outline.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="7" />)}
         </svg>

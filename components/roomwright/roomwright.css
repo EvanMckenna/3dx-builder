@@ -129,6 +129,7 @@ body.rw-shell .pc-whats-new {
   z-index: 41;
 }
 .rw-outline polygon { fill: rgba(184, 92, 56, 0.12); stroke: #b85c38; stroke-width: 2; }
+.rw-outline.bad polygon { fill: rgba(176, 42, 36, 0.16); stroke: #c4332c; }
 .rw-outline circle { fill: #fffaf6; stroke: #b85c38; stroke-width: 2; }
 
 .rw-hover {

@@ -263,7 +263,7 @@ function scaleDecorParts(parts: WorldPart[], type: string, item: Record<string, 
     centers.set(part._accId, hit);
   }
   return parts.map((part) => {
-    const scale = own ?? (part._accId ? DECOR_SCALE[part._accId] : undefined);
+    const scale = own;
     if (!scale || !part.p || !part.s) return part;
     const center = part._accId ? centers.get(part._accId) : null;
     const cx = center ? center.x / center.n : origin.x;
