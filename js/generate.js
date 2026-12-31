@@ -2,6 +2,7 @@ import { MAT, BOOK_MATS } from "./materials.js";
 import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
 import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
 import { generatePackItem, packFootprint, packItem, openingSize, wallPlaneZ, faceYaw, archProfile } from "./pack.js";
+import { livedInWorldParts, partsToLocal } from "./placement.js";
 import {
   placeBoxLike,
   placeProp,
@@ -178,13 +179,23 @@ function wallSolids(wall, openings, height) {
   return solids;
 }
 
-function emitWallPiece(out, wall, x0, x1, y0, y1, thickness, material) {
+function emitWallPiece(out, wall, x0, x1, y0, y1, thickness, material, room, wallRef, props) {
   const len = x1 - x0;
   const h = y1 - y0;
   if (len < 0.015 || h < 0.015) return;
   const along = x0 + len / 2;
   const wx = wall.a[0] + (wall.dx / wall.len) * along;
   const wz = wall.a[1] + (wall.dz / wall.len) * along;
+  const inner = props?.inner;
+  const outer = props?.outer;
+  if (inner && outer && inner !== outer && room && wallRef) {
+    const pts = roomPoints(room);
+    const n = inwardNormal(wallRef, pts, !!room.open);
+    const half = thickness / 2;
+    out.push(box("Box", [wx + n[0] * half / 2, y0 + h / 2, wz + n[1] * half / 2], [len, half + 0.004, h], wall.yaw, inner));
+    out.push(box("Box", [wx - n[0] * half / 2, y0 + h / 2, wz - n[1] * half / 2], [len, half + 0.004, h], wall.yaw, outer));
+    return;
+  }
   out.push(
     box("Box", [wx, y0 + h / 2, wz], [len, thickness, h], wall.yaw, material),
   );
@@ -404,7 +415,18 @@ export function generateRoom(room, view = null) {
     const packOpenings = openings.filter((op) => op.pack);
     const solids = wallSolids(wall, openings, height);
     const before = out.length;
-    for (const s of solids) emitWallPiece(out, wall, s.x0, s.x1, s.y0, s.y1, thick, wallMat);
+    const props = room.wallProps?.[wall.index] || {};
+    const wallThick = props.thickness || thick;
+    const wallHeight = cut ? 0.3 : (props.height || height);
+    const wallSolidsNow = cut ? wallSolids(wall, [], wallHeight) : wallSolids(wall, openings, wallHeight);
+    const pad = wallThick / 2 + 0.008;
+    const joinStart = wall.index > 0 || !open;
+    const joinEnd = wall.index < walls.length - 1 || !open;
+    for (const s of wallSolidsNow) {
+      const x0 = s.x0 <= 0.001 && joinStart ? s.x0 - pad : s.x0;
+      const x1 = s.x1 >= wall.len - 0.001 && joinEnd ? s.x1 + pad : s.x1;
+      emitWallPiece(out, wall, x0, x1, s.y0, Math.min(s.y1, wallHeight), wallThick, props.material || wallMat, room, wall, props);
+    }
     for (let i = before; i < out.length; i++) tag(out[i], "wall", wall.index);
     if (!cut && room.wallPaint?.[wall.index]) {
       const pack = packItem(room.wallPaint[wall.index]);
@@ -464,6 +486,10 @@ export function generateRoom(room, view = null) {
       }
       for (let i = t0; i < out.length; i++) tag(out[i], "opening", wall.index);
     }
+  }
+  if (!open && room.ceiling) {
+    const bounds = polyBounds(pts);
+    out.push(tag(box("Box", [(bounds.x0 + bounds.x1) / 2, fullH + 0.02, (bounds.z0 + bounds.z1) / 2], [bounds.x1 - bounds.x0, bounds.z1 - bounds.z0, 0.04], 0, room.wallMaterial || MAT.plaster), "ceiling"));
   }
   return lift(out, roomBaseY(room));
 }
@@ -695,8 +721,16 @@ export function generateItem(item) {
   const packed = generatePackItem(item);
   if (packed) return packed;
   if (HERO_TYPES.has(item.type) || item.type === "sofa") {
-    const hero = generateHeroItem(item.type === "sofa" ? { ...item, type: "linensofa" } : item);
-    if (hero) return hero;
+    const heroItem = item.type === "sofa" ? { ...item, type: "linensofa" } : item;
+    const planter = ["tallcyl", "bowlplanter", "sqplanter", "tablepot", "pairvase"].includes(heroItem.type);
+    const hero = generateHeroItem(planter ? heroItem : { ...heroItem, livedIn: 0 });
+    if (!hero) return hero;
+    const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
+    const skip = ["rug", "jutrug", "tallcyl", "bowlplanter", "sqplanter", "tablepot", "pairvase", "globelamp", "tablelamp", "mezzanine", "stair", "cove", "featurewall", "partition", "firewall", "steps", "tray"];
+    if (level > 0 && !skip.includes(heroItem.type) && !skip.includes(item.type)) {
+      hero.push(...livedInWorldParts(item, partsToLocal(item, hero), level));
+    }
+    return hero;
   }
   if (V4_TYPES.has(item.type)) return generateV4Item(item) || [];
   if (item.type === "sofa") return generateSofa(item);

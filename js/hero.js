@@ -124,8 +124,6 @@ function highOf(item) {
 }
 
 function finish(h, item) {
-  const fp = heroFootprint(item) || { w: 1, d: 1 };
-  addLivedIn(h, item, fp);
   return h.objs;
 }
 

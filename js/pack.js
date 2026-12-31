@@ -1,5 +1,6 @@
 import { PACK_ITEMS } from "./pack_data.js";
 import { localToWorld } from "./transform.js";
+import { livedInWorldParts } from "./placement.js";
 
 export const PACK_BY_ID = new Map(PACK_ITEMS.map((item) => [item.id, item]));
 
@@ -111,8 +112,9 @@ export function generatePackItem(item) {
   });
   const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
   const family = packItem(item.type)?.family || "";
-  if (level > 0 && packItem(item.type)?.role === "place" && !["styling", "vignette", "row09_rugs", "row11_curtains_towels_basket", "row06_planters_core", "row07_planters_stands_trees"].includes(family)) {
-    out.push(...livedInParts(item, tpl, level));
+  const hostFamily = !["styling", "vignette", "row09_rugs", "row11_curtains_towels_basket", "row06_planters_core", "row07_planters_stands_trees", "doors", "windows", "arches", "panelling", "cornices", "niches", "stairs", "columns_beams"].includes(family);
+  if (level > 0 && packItem(item.type)?.role === "place" && hostFamily) {
+    out.push(...livedInWorldParts(item, source, level));
   }
   return out;
 }
