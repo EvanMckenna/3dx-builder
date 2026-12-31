@@ -1,7 +1,7 @@
 import { MAT, BOOK_MATS } from "./materials.js";
 import { generateV4Item, v4Defaults, v4Footprint, V4_TYPES } from "./v4items.js";
 import { generateHeroItem, heroDefaults, heroFootprint, HERO_TYPES } from "./hero.js";
-import { generatePackItem, packFootprint, packItem, openingSize } from "./pack.js";
+import { generatePackItem, packFootprint, packItem, openingSize, wallPlaneZ, faceYaw } from "./pack.js";
 import {
   placeBoxLike,
   placeProp,
@@ -168,6 +168,17 @@ function emitTrimRun(out, wall, pts, y, height, thick, inset, material) {
   return openings;
 }
 
+function templateModule(tpl) {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (const part of tpl.parts || []) {
+    if (!part.p || !part.s) continue;
+    x0 = Math.min(x0, part.p[0] - Math.abs(part.s[0]) / 2);
+    x1 = Math.max(x1, part.p[0] + Math.abs(part.s[0]) / 2);
+  }
+  return Number.isFinite(x0) ? Math.max(0.4, x1 - x0) : tpl.w;
+}
+
 function generateFloor(out, room, pts) {
   const bounds = polyBounds(pts);
   const floor = room.floor || { kind: "planks", pattern: "straight" };
@@ -205,7 +216,7 @@ function generateFloor(out, room, pts) {
         const cz = z + plankW;
         if (pointInPoly(cx, cz, pts)) {
           const mat = floorMat || (i % 3 === 0 ? MAT.floorWood : i % 3 === 1 ? MAT.teak : MAT.wood);
-          out.push(tag(box("Box", [cx, y, cz], [plankL, plankW - 0.006, FLOOR_T], yaw, mat), "floor"));
+          out.push(tag(box("Box", [cx, y, cz], [plankL + 0.002, plankW + 0.002, FLOOR_T], yaw, mat), "floor"));
         }
         i++;
       }
@@ -218,10 +229,10 @@ function generateFloor(out, room, pts) {
   let row = 0;
   for (let z = bounds.z0; z < bounds.z1 - 0.01; z += plankW, row++) {
     const stagger = (row % 2) * (plankL * 0.5);
-    const depth = Math.min(plankW - 0.006, bounds.z1 - z);
+    const depth = Math.min(plankW + 0.001, bounds.z1 - z);
     for (let x = bounds.x0 - stagger; x < bounds.x1; x += plankL) {
       const x0 = Math.max(x, bounds.x0);
-      const x1 = Math.min(x + plankL - 0.006, bounds.x1);
+      const x1 = Math.min(x + plankL + 0.001, bounds.x1);
       const len = x1 - x0;
       if (len < 0.08) continue;
       const cx = (x0 + x1) / 2;
@@ -363,20 +374,22 @@ export function generateRoom(room, view = null) {
     const before = out.length;
     for (const s of solids) emitWallPiece(out, wall, s.x0, s.x1, s.y0, s.y1, thick, wallMat);
     for (let i = before; i < out.length; i++) tag(out[i], "wall", wall.index);
-    if (room.wallPaint?.[wall.index]) {
+    if (!cut && room.wallPaint?.[wall.index]) {
       const pack = packItem(room.wallPaint[wall.index]);
       if (pack) {
         const tpl = pack.high;
-        const module = Math.max(0.4, tpl.w);
-        const count = Math.max(1, Math.floor((wall.len - 0.08) / module));
+        const module = Math.max(0.4, templateModule(tpl));
+        const count = Math.max(1, Math.ceil((wall.len - 0.12) / module));
         const inward = inwardNormal(wall, pts, open);
+        const yaw = faceYaw(inward);
+        const plane = wallPlaneZ(tpl);
         for (let i = 0; i < count; i++) {
-          const along = 0.04 + (i + 0.5) * ((wall.len - 0.08) / count);
-          const blocked = openings.some((op) => Math.abs(along - op.t * wall.len) < op.width / 2 + module * 0.35);
+          const along = 0.06 + (i + 0.5) * ((wall.len - 0.12) / count);
+          const blocked = openings.some((op) => Math.abs(along - op.t * wall.len) < op.width / 2 + 0.2);
           if (blocked) continue;
-          const wx = wall.a[0] + (wall.dx / wall.len) * along + inward[0] * (thick / 2 + 0.02);
-          const wz = wall.a[1] + (wall.dz / wall.len) * along + inward[1] * (thick / 2 + 0.02);
-          const placed = generatePackItem({ type: pack.id, x: wx, z: wz, yaw: wall.yaw, detail: "high", livedIn: 0, trimOnly: true });
+          const wx = wall.a[0] + (wall.dx / wall.len) * along + inward[0] * (thick / 2 - plane);
+          const wz = wall.a[1] + (wall.dz / wall.len) * along + inward[1] * (thick / 2 - plane);
+          const placed = generatePackItem({ type: pack.id, x: wx, z: wz, yaw, detail: "high", livedIn: 0, trimOnly: true });
           if (placed) out.push(...placed);
         }
       }
@@ -398,16 +411,20 @@ export function generateRoom(room, view = null) {
       for (const op of openings) {
         if (op.pack) {
           const along = op.t * wall.len;
-          const wx = wall.a[0] + (wall.dx / wall.len) * along;
-          const wz = wall.a[1] + (wall.dz / wall.len) * along;
+          const inward = inwardNormal(wall, pts, open);
+          const pack = packItem(op.pack);
+          const plane = pack ? wallPlaneZ(pack.high) : 0;
+          const wx = wall.a[0] + (wall.dx / wall.len) * along - inward[0] * plane;
+          const wz = wall.a[1] + (wall.dz / wall.len) * along - inward[1] * plane;
           const placed = generatePackItem({
             type: op.pack,
             x: wx,
             z: wz,
-            yaw: wall.yaw,
+            yaw: faceYaw(inward),
             detail: op.detail || "high",
             baseY: 0,
             livedIn: 0,
+            openingFit: true,
           });
           if (placed) out.push(...placed);
         } else if (op.kind === "door") generateDoor(out, wall, op, pts);
@@ -762,17 +779,18 @@ export function presetPoints(kind, cx, cz) {
 
 export function styledLivingRoom(cx = 0, cz = 0, extra = {}) {
   const room = defaultRoomRect({ x0: cx - 3.3, z0: cz - 2.7, x1: cx + 3.3, z1: cz + 2.7 }, extra);
+  room.wallPaint = { 2: "arch_vertical_walnut_slats" };
   room.openings.push(
-    { id: `door-${Math.random().toString(36).slice(2, 7)}`, kind: "door", wallIndex: 0, t: 0.28, width: 0.95, height: 2.1, sill: 0, style: "panel", hinge: "left", open: 55 },
-    { id: `win-${Math.random().toString(36).slice(2, 7)}`, kind: "window", wallIndex: 2, t: 0.5, width: 1.6, height: 1.25, sill: 0.9 },
+    { id: `door-${Math.random().toString(36).slice(2, 7)}`, kind: "door", pack: "arch_flush_walnut_door", wallIndex: 1, t: 0.28, width: 1.0, height: 2.15, sill: 0, style: "panel", hinge: "left", open: 55, detail: "high" },
+    { id: `win-${Math.random().toString(36).slice(2, 7)}`, kind: "window", pack: "arch_large_picture_window", wallIndex: 1, t: 0.72, width: 1.7, height: 1.35, sill: 0.85, detail: "high" },
   );
   const items = [
-    { ...defaultItem("rug_wool_border", cx, cz + 0.15), livedIn: 0, baseY: extra.baseY || 0 },
-    { ...defaultItem("sofa_modular_oatmeal", cx, cz + 1.15), yaw: 180, livedIn: 0, seed: 11, baseY: extra.baseY || 0 },
-    { ...defaultItem("coffee_marble_plinth", cx, cz - 0.05), livedIn: 0, seed: 21, baseY: extra.baseY || 0 },
-    { ...defaultItem("sideboard_mcm_walnut", cx - 2.35, cz - 0.55), yaw: 90, livedIn: 0, seed: 4, baseY: extra.baseY || 0 },
-    { ...defaultItem("armchair_boucle_tub", cx + 1.7, cz + 0.55), yaw: 220, livedIn: 0, seed: 3, baseY: extra.baseY || 0 },
-    { ...defaultItem("planter_tall_cyl_bush", cx + 2.35, cz - 1.55), livedIn: 0, seed: 8, baseY: extra.baseY || 0 },
+    { ...defaultItem("rug_wool_border", cx + 0.1, cz + 0.05), livedIn: 0, baseY: extra.baseY || 0 },
+    { ...defaultItem("sofa_modular_oatmeal", cx - 0.15, cz + 1.35), yaw: 180, livedIn: 0, seed: 11, baseY: extra.baseY || 0 },
+    { ...defaultItem("coffee_marble_plinth", cx - 0.1, cz + 0.15), livedIn: 0, seed: 21, baseY: extra.baseY || 0 },
+    { ...defaultItem("sideboard_mcm_walnut", cx - 2.55, cz - 0.15), yaw: 90, livedIn: 2, seed: 4, baseY: extra.baseY || 0 },
+    { ...defaultItem("armchair_boucle_tub", cx + 1.55, cz + 0.35), yaw: 230, livedIn: 0, seed: 3, baseY: extra.baseY || 0 },
+    { ...defaultItem("planter_tall_cyl_bush", cx + 2.45, cz - 1.85), livedIn: 0, seed: 8, baseY: extra.baseY || 0 },
   ];
   return { room, items };
 }

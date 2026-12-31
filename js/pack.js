@@ -13,10 +13,48 @@ export function packTemplate(item) {
   return item.detail === "low" ? pack.low : pack.high;
 }
 
+export function templateBounds(tpl) {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  let y1 = 0;
+  for (const part of tpl.parts || []) {
+    if (!part.p || !part.s) continue;
+    const hx = Math.abs(part.s[0]) / 2;
+    const hz = Math.abs(part.s[1]) / 2;
+    x0 = Math.min(x0, part.p[0] - hx);
+    x1 = Math.max(x1, part.p[0] + hx);
+    z0 = Math.min(z0, part.p[2] - hz);
+    z1 = Math.max(z1, part.p[2] + hz);
+    y1 = Math.max(y1, part.p[1] + Math.abs(part.s[2]));
+  }
+  if (!Number.isFinite(x0)) return { w: tpl.w, d: tpl.d, h: tpl.h };
+  return { w: Math.max(0.08, x1 - x0), d: Math.max(0.08, z1 - z0), h: Math.max(0.04, y1) };
+}
+
 export function packFootprint(item) {
   const tpl = packTemplate(item);
   if (!tpl) return null;
-  return { w: tpl.w, d: tpl.d, h: tpl.h };
+  return templateBounds(tpl);
+}
+
+function isShowroomWall(part) {
+  if (!part?.s || part.n !== "Box" || part.m !== "plaster_1") return false;
+  const depth = Math.abs(part.s[1]);
+  const height = Math.abs(part.s[2]);
+  const width = Math.abs(part.s[0]);
+  return depth >= 0.14 && height >= 0.28 && width >= 0.24;
+}
+
+export function wallPlaneZ(tpl) {
+  const slabs = (tpl.parts || []).filter(isShowroomWall);
+  if (!slabs.length) return 0;
+  return slabs.reduce((sum, part) => sum + part.p[2], 0) / slabs.length;
+}
+
+export function faceYaw(inward) {
+  return ((Math.atan2(inward[0], inward[1]) * 180) / Math.PI + 360) % 360;
 }
 
 function placePart(part, item) {
@@ -34,40 +72,86 @@ function placePart(part, item) {
 export function generatePackItem(item) {
   const tpl = packTemplate(item);
   if (!tpl) return null;
-  const source = item.trimOnly
-    ? tpl.parts.filter((part) => !(part.n === "Box" && part.s && part.s[2] >= 2.2 && part.s[1] >= 0.14))
+  const source = item.trimOnly || item.openingFit
+    ? tpl.parts.filter((part) => !isShowroomWall(part))
     : tpl.parts;
   const out = source.map((part) => placePart(part, item));
   const level = Math.max(0, Math.min(5, item.livedIn ?? 0));
-  if (level > 0 && packItem(item.type)?.role === "place" && !["styling", "vignette"].includes(packItem(item.type).family)) {
+  const family = packItem(item.type)?.family || "";
+  if (level > 0 && packItem(item.type)?.role === "place" && !["styling", "vignette", "row09_rugs", "row11_curtains_towels_basket", "row06_planters_core", "row07_planters_stands_trees"].includes(family)) {
     out.push(...livedInParts(item, tpl, level));
   }
   return out;
 }
 
-const STYLE_POOL = PACK_ITEMS.filter((item) => item.family === "styling" && item.high.h < 0.42 && item.high.w < 0.55);
+const SOFT = {
+  cushion: "cushions_trio_villa",
+  bolster: "cushions_bolster_pair",
+  throw: "throw_draped_arm",
+};
+
+function recipeFor(pack) {
+  const family = pack.family;
+  if (family === "sofas" || family === "armchairs" || family === "ottomans") {
+    return [
+      { id: SOFT.cushion, x: -0.55, z: 0.04, y: 0.43 },
+      { id: SOFT.bolster, x: 0.5, z: 0.02, y: 0.43 },
+      { id: SOFT.throw, x: 0.85, z: 0.1, y: 0.4 },
+      { id: "style_8", x: -0.15, z: 0.16, y: 0.43 },
+      { id: "style_33", x: 0.12, z: -0.08, y: 0.43 },
+    ];
+  }
+  if (family === "bookshelves" || family === "media_units") {
+    return [
+      { id: "style_10", x: -0.28, z: 0.02, y: 0.42 },
+      { id: "style_8", x: 0.22, z: 0.02, y: 0.42 },
+      { id: "style_12", x: -0.22, z: 0.02, y: 0.92 },
+      { id: "style_19", x: 0.26, z: 0.0, y: 0.92 },
+      { id: "style_28", x: 0.0, z: 0.0, y: 1.4 },
+    ];
+  }
+  if (family === "beds" || family === "row10_bedding") {
+    return [
+      { id: SOFT.cushion, x: -0.4, z: -0.55, y: 0.52 },
+      { id: SOFT.cushion, x: 0.4, z: -0.55, y: 0.52 },
+      { id: "throw_draped_bed", x: 0, z: 0.45, y: 0.48 },
+      { id: "style_10", x: 0.7, z: 0.1, y: 0.5 },
+      { id: SOFT.bolster, x: 0, z: -0.35, y: 0.54 },
+    ];
+  }
+  const surface = Math.max(0.32, Math.min(0.78, templateBounds(pack.high).h));
+  return [
+    { id: "style_3", x: -0.16, z: 0.02, y: surface },
+    { id: "style_10", x: -0.16, z: 0.02, y: surface + 0.06 },
+    { id: "style_19", x: 0.2, z: -0.06, y: surface },
+    { id: "style_28", x: 0.22, z: 0.12, y: surface },
+    { id: "style_45", x: -0.02, z: -0.14, y: surface },
+  ];
+}
 
 function livedInParts(item, tpl, level) {
+  const pack = packItem(item.type);
+  const recipe = recipeFor(pack);
   const seed = (item.seed ?? 1) >>> 0;
+  const flip = seed % 2 === 0 ? 1 : -1;
   const out = [];
-  const count = Math.min(STYLE_POOL.length, level);
-  for (let i = 0; i < count; i++) {
-    const pick = STYLE_POOL[(seed + i * 7) % STYLE_POOL.length];
+  for (let i = 0; i < Math.min(level, recipe.length); i++) {
+    const step = recipe[i];
+    const pick = packItem(step.id);
+    if (!pick) continue;
     const acc = item.detail === "low" ? pick.low : pick.high;
-    const x = ((i % 3) - 1) * Math.min(0.28, tpl.w * 0.22);
-    const z = (i < 3 ? -1 : 1) * Math.min(0.12, tpl.d * 0.16);
+    const lx = step.x * flip;
+    const lz = step.z;
     const host = {
       ...item,
-      x: item.x,
-      z: item.z,
-      elev: (item.elev || 0) + Math.min(0.42, Math.max(0.28, tpl.h * 0.55)),
-      yaw: (item.yaw || 0) + ((seed + i) % 7) - 3,
+      elev: (item.elev || 0) + step.y,
+      yaw: (item.yaw || 0) + ((seed + i) % 5) - 2,
     };
+    const shift = localToWorld([item.x, 0, item.z], item.yaw || 0, lx, -lz, 0);
     for (const part of acc.parts) {
       const placed = placePart(part, host);
       if (placed.p) {
-        const shifted = localToWorld([item.x, 0, item.z], item.yaw || 0, x, -z, 0);
-        placed.p = [placed.p[0] + (shifted[0] - item.x), placed.p[1], placed.p[2] + (shifted[2] - item.z)];
+        placed.p = [placed.p[0] + (shift[0] - item.x), placed.p[1], placed.p[2] + (shift[2] - item.z)];
       }
       placed._acc = true;
       out.push(placed);
@@ -84,12 +168,21 @@ export function openingSize(pack) {
   return { width: Math.min(1.4, Math.max(0.7, pack.high.w * 0.6)), height: 1.4, sill: 0.7 };
 }
 
+function architectureSection(family) {
+  if (family === "doors") return "doors";
+  if (family === "windows") return "windows";
+  if (family === "arches" || family === "niches") return "arches";
+  if (family === "panelling" || family === "cornices") return "trim";
+  if (family === "stairs") return "stairs";
+  return "columns";
+}
+
 export function catalogueFromPack() {
   return PACK_ITEMS.map((item) => ({
     type: item.id,
     cat: item.cat === "architecture" ? "build" : "live",
-    part: item.cat === "architecture" ? (item.role === "paint" ? "trim" : item.role === "opening" ? "openings" : "stairs") : item.cat,
-    sub: item.family,
+    part: item.cat === "architecture" ? "architecture" : item.cat,
+    sub: item.cat === "architecture" ? architectureSection(item.family) : item.family,
     name: item.name,
     blurb: item.role === "opening" ? "Cuts the wall" : item.role === "paint" ? "Runs the wall face" : item.family.replaceAll("_", " "),
     rooms: item.cat === "dining" ? ["dining", "kitchen"] : [item.cat],

@@ -240,7 +240,7 @@ export function poseFromObject(obj) {
 
   const height = Math.abs(s[2]);
   const up = applyEuler([0, 0, height / 2], r);
-  const kind = name === "Cylinder" || name === "Tube" ? "cylinder" : name === "Sphere" || name === "Dish1" || name === "Dish2" ? "sphere" : "box";
+  const kind = name === "Cylinder" ? "cylinder" : name === "Tube" ? "tube" : name === "Sphere" ? "sphere" : name === "Dish1" || name === "Dish2" ? "dish" : name === "SemiArchCh2" ? "arch" : "box";
   return {
     kind,
     center: [p[0] + up[0], p[1] + up[1], p[2] + up[2]],

@@ -64,8 +64,47 @@ function shapedGeo(kind, sx, sy, sz) {
   if (kind === "BoxCh") geo = makeFacedBox(sx, sy, sz, Math.min(0.018, minDim * 0.22));
   else if (kind === "BoxSoft1") geo = makeFacedBox(sx, sy, sz, minDim * 0.18);
   else if (kind === "Sofa2") geo = makeFacedBox(sx, sy, sz, minDim * 0.22, sy * 0.08);
+  else if (kind === "Tube") geo = makeTubeGeo();
+  else if (kind === "Dish1" || kind === "Dish2") geo = makeDishGeo(kind === "Dish2" ? 0.32 : 0.24);
+  else if (kind === "SemiArchCh2") geo = makeArchGeo();
   else geo = makeFacedBox(sx, sy, sz, 0);
   geoCache.set(key, geo);
+  return geo;
+}
+
+function makeTubeGeo() {
+  const pts = [
+    new THREE.Vector2(0.42, -0.5),
+    new THREE.Vector2(0.5, -0.5),
+    new THREE.Vector2(0.5, 0.5),
+    new THREE.Vector2(0.42, 0.5),
+    new THREE.Vector2(0.42, -0.5),
+  ];
+  return new THREE.LatheGeometry(pts, 28);
+}
+
+function makeDishGeo(rBot) {
+  const pts = [
+    new THREE.Vector2(0.001, -0.5),
+    new THREE.Vector2(rBot, -0.5),
+    new THREE.Vector2(0.46, -0.12),
+    new THREE.Vector2(0.5, 0.5),
+    new THREE.Vector2(0.42, 0.42),
+    new THREE.Vector2(0.28, -0.18),
+    new THREE.Vector2(0.001, -0.28),
+  ];
+  return new THREE.LatheGeometry(pts, 28);
+}
+
+function makeArchGeo() {
+  const shape = new THREE.Shape();
+  const outer = 0.5;
+  const inner = 0.34;
+  shape.absarc(0, 0, outer, 0, Math.PI, false);
+  shape.absarc(0, 0, inner, Math.PI, 0, true);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 18 });
+  geo.translate(0, 0, -0.5);
+  geo.rotateX(Math.PI / 2);
   return geo;
 }
 
@@ -405,6 +444,10 @@ export function createViewport(canvas, handlers = {}) {
     if (pose.kind === "cylinder") {
       mesh = new THREE.Mesh(cylGeo, materialFor(obj, grey, (index % 5) * 4 - 8));
       mesh.scale.set(pose.diameter, pose.length, pose.diameter);
+    } else if (pose.kind === "tube" || pose.kind === "dish" || pose.kind === "arch") {
+      const geo = shapedGeo(obj.n, pose.size[0], pose.size[2], pose.size[1]);
+      mesh = new THREE.Mesh(geo, materialFor(obj, grey, 0));
+      mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     } else if (pose.kind === "sphere") {
       mesh = new THREE.Mesh(sphGeo, materialFor(obj, grey, 0));
       mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
@@ -762,6 +805,12 @@ export function createViewport(canvas, handlers = {}) {
       camera.position.set(7.4, 6.2, 8.6);
       controls.target.set(0, 0.7, 0);
     },
+    setView(pos, target) {
+      focus = null;
+      camera.position.set(pos[0], pos[1], pos[2]);
+      controls.target.set(target[0], target[1], target[2]);
+      controls.update();
+    },
     focusItem(item, span = 1.6) {
       if (!item) {
         this.clearFocus();
@@ -830,11 +879,17 @@ export function renderItemThumbnail(objects, size = 128) {
   for (const obj of objects) {
     if (!obj.s && obj.n !== "sofa_ph") continue;
     const pose = poseFromObject(obj);
+    const geo = pose.kind === "cylinder" || pose.kind === "tube"
+      ? new THREE.CylinderGeometry(0.5, 0.5, 1, 16)
+      : pose.kind === "sphere" || pose.kind === "dish"
+        ? new THREE.SphereGeometry(0.5, 16, 12)
+        : boxGeo;
     const mesh = new THREE.Mesh(
-      boxGeo,
+      geo,
       new THREE.MeshStandardMaterial({ color: viewColor(obj.m, 0xb7a48a), roughness: 0.7 }),
     );
-    mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
+    if (pose.kind === "cylinder" || pose.kind === "tube") mesh.scale.set(pose.diameter, pose.length, pose.diameter);
+    else mesh.scale.set(pose.size[0], pose.size[2], pose.size[1]);
     mesh.position.set(pose.center[0], pose.center[1], pose.center[2]);
     mesh.rotation.y = THREE.MathUtils.degToRad(pose.yaw || 0);
     scene.add(mesh);

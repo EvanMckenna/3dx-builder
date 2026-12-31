@@ -122,7 +122,14 @@ const SUBCATS = {
     { id: "table", icon: "table", tip: "Tables" },
     { id: "store", icon: "book-open", tip: "Storage" },
   ],
-  architecture: [{ id: "span", icon: "layers", tip: "Architecture" }],
+  architecture: [
+    { id: "doors", icon: "door-open", tip: "Doors" },
+    { id: "windows", icon: "app-window", tip: "Windows" },
+    { id: "arches", icon: "orbit", tip: "Arches & Niches" },
+    { id: "trim", icon: "frame", tip: "Panelling & Trim" },
+    { id: "stairs", icon: "layers", tip: "Stairs" },
+    { id: "columns", icon: "columns-3", tip: "Columns & Beams" },
+  ],
   lighting: [{ id: "cove", icon: "lamp", tip: "Lighting" }],
   bedroom: [
     { id: "soft", icon: "square", tip: "Rugs" },
@@ -445,6 +452,7 @@ function applyHousePart(part) {
   document.getElementById("catalogue-search").value = "";
   if (FURNITURE_PARTS.has(part)) state.mode = "buy";
   else state.mode = "build";
+  if (part === "architecture") state.sub = "doors";
   document.querySelectorAll(".mode-btn").forEach((b) => {
     const on = b.dataset.mode === state.mode;
     b.classList.toggle("active", on);
@@ -632,6 +640,12 @@ function renderProps() {
     propsBody.appendChild(fieldRange("Width (m)", opening.width, 0.7, 2.4, 0.05, (v, commit) => {
       if (commit) pushHistory();
       opening.width = v;
+      if (opening.pack === "arch_black_steel_glass_door_single" && v > 1.4) {
+        opening.pack = "arch_black_steel_glass_door_double";
+        opening.width = Math.max(v, 1.7);
+      } else if (opening.pack === "arch_black_steel_glass_door_double" && v <= 1.4) {
+        opening.pack = "arch_black_steel_glass_door_single";
+      }
       refresh();
     }));
     if (opening.kind === "door") {
@@ -1777,13 +1791,17 @@ window.__rw = {
     const made = styledLivingRoom(0, 0, { level: 0, baseY: 0, height: 2.8 });
     state.rooms = [made.room];
     state.items = made.items;
-    state.selection = { kind: "room", id: made.room.id };
+    state.selection = null;
     state.wallMode = "cutaway";
+    viewport.setView([-5.2, 6.4, -6.2], [0.1, 0.5, 0.1]);
     refresh();
   },
   setWalls(mode) {
     state.wallMode = mode;
     refresh();
+  },
+  setView(pos, target) {
+    viewport.setView(pos, target);
   },
   checkGaps() {
     return runDevCheck();
